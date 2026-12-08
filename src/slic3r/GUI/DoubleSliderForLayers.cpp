@@ -873,7 +873,9 @@ bool DSForLayers::render_button(const wchar_t btn_icon, const wchar_t btn_icon_h
                         | ImGuiWindowFlags_NoResize
                         | ImGuiWindowFlags_NoScrollbar
                         | ImGuiWindowFlags_NoScrollWithMouse
-                        | ImGuiWindowFlags_NoFocusOnAppearing;
+                        | ImGuiWindowFlags_NoFocusOnAppearing
+                        // Liquid Glass theme: a bare icon button, no glass panel of its own
+                        | ImGuiWindowFlags_NoBackground;
 
     ImGuiPureWrap::set_next_window_pos(pos.x, pos.y, ImGuiCond_Always);
     std::string win_name = label_id + "##btn_win";
