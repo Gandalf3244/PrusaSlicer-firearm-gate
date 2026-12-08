@@ -279,13 +279,15 @@ bool GlassControls::on_mouse(wxMouseEvent& evt, const Vec2f& pos)
             return true;
         const Rect& r = m_rects[c];
         m_pressed = over;
-        m_bubbles[c].press(p, Vec2f(0.5f * (r.x0 + r.x1), 0.5f * (r.y0 + r.y1)));
+        if (c != Slice)   // "Slice now" stays still when pressed (no lift / ripple / wobble)
+            m_bubbles[c].press(p, Vec2f(0.5f * (r.x0 + r.x1), 0.5f * (r.y0 + r.y1)));
         m_canvas.set_as_dirty();
         m_canvas.schedule_extra_frame(16);
         return true;
     }
     if (m_pressed >= 0 && evt.Dragging()) {
-        m_bubbles[control_of(m_pressed)].drag(p);
+        if (control_of(m_pressed) != Slice)
+            m_bubbles[control_of(m_pressed)].drag(p);
         m_canvas.set_as_dirty();
         m_canvas.schedule_extra_frame(16);
         return true;
@@ -294,7 +296,8 @@ bool GlassControls::on_mouse(wxMouseEvent& evt, const Vec2f& pos)
         const int pressed = m_pressed;
         const int c = control_of(pressed);
         m_pressed = -1;
-        m_bubbles[c].release();
+        if (c != Slice)
+            m_bubbles[c].release();
         m_canvas.set_as_dirty();
         m_canvas.schedule_extra_frame(16);
         if (!m_rects[c].contains(p))

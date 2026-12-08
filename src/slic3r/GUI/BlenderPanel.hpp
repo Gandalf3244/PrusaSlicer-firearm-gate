@@ -39,6 +39,11 @@ private:
     void on_idle(wxIdleEvent& evt);
     int  header_height() const;
     void relayout();
+    // Readable text: the grey (unset or system) foreground of the controls in the panel is
+    // replaced by the label colour; coloured text (e.g. the filament name) is left alone.
+    void apply_text_colours(wxWindow* window);
+
+    size_t      m_coloured_children{ size_t(-1) };
 
     wxString    m_title;
     wxBoxSizer* m_outer{ nullptr };

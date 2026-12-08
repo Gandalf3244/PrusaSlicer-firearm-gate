@@ -187,9 +187,9 @@ ObjectInfo::ObjectInfo(wxWindow *owner) :
 
     auto init_info_label = [parent, grid_sizer](wxStaticText **info_label, wxString text_label, wxSizer* sizer_with_icon=nullptr) {
         auto *text = new wxStaticText(parent, wxID_ANY, text_label + ":");
-        text->SetFont(wxGetApp().small_font());
+        text->SetFont(wxGetApp().normal_font());
         *info_label = new wxStaticText(parent, wxID_ANY, "");
-        (*info_label)->SetFont(wxGetApp().small_font());
+        (*info_label)->SetFont(wxGetApp().normal_font());
         grid_sizer->Add(text, 0);
         if (sizer_with_icon) {
             sizer_with_icon->Insert(0, *info_label, 0);
@@ -213,7 +213,7 @@ ObjectInfo::ObjectInfo(wxWindow *owner) :
     body->Add(grid_sizer, 0, wxEXPAND);
 
     info_manifold = new wxStaticText(parent, wxID_ANY, "");
-    info_manifold->SetFont(wxGetApp().small_font());
+    info_manifold->SetFont(wxGetApp().normal_font());
     manifold_warning_icon = new wxStaticBitmap(parent, wxID_ANY, *get_bmp_bundle(m_warning_icon_name));
     auto *sizer_manifold = new wxBoxSizer(wxHORIZONTAL);
     sizer_manifold->Add(manifold_warning_icon, 0, wxLEFT, 2);
@@ -281,9 +281,9 @@ SlicedInfo::SlicedInfo(wxWindow *owner) :
 
     auto init_info_label = [this, parent, grid_sizer](wxString text_label) {
         auto *text = new wxStaticText(parent, wxID_ANY, text_label);
-        text->SetFont(wxGetApp().small_font());
+        text->SetFont(wxGetApp().normal_font());
         auto info_label = new wxStaticText(parent, wxID_ANY, "N/A");
-        info_label->SetFont(wxGetApp().small_font());
+        info_label->SetFont(wxGetApp().normal_font());
         grid_sizer->Add(text, 0);
         grid_sizer->Add(info_label, 0);
         info_vec.push_back(std::pair<wxStaticText*, wxStaticText*>(text, info_label));
@@ -455,7 +455,7 @@ Sidebar::Sidebar(Plater *parent)
 
     auto init_combo = [this, margin_5](PlaterPresetComboBox **combo, wxString label, Preset::Type preset_type, bool filament) {
         auto *text = new wxStaticText(m_presets_panel, wxID_ANY, label + ":");
-        text->SetFont(wxGetApp().small_font());
+        text->SetFont(wxGetApp().normal_font());
         *combo = new PlaterPresetComboBox(m_presets_panel, preset_type);
 
         auto combo_and_btn_sizer = new wxBoxSizer(wxHORIZONTAL);
@@ -1004,7 +1004,7 @@ void Sidebar::update_reslice_btn_tooltip()
 void Sidebar::init_workflow_combo(int margin_5)
 {
     auto *text = new wxStaticText(m_presets_panel, wxID_ANY, _L("Workflow") + ":");
-    text->SetFont(wxGetApp().small_font());
+    text->SetFont(wxGetApp().normal_font());
     m_presets_sizer->Add(text, 0, wxALIGN_LEFT | wxEXPAND | wxRIGHT, 4);
 
     m_workflow = new BitmapComboBox(

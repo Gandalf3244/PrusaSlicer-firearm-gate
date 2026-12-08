@@ -69,6 +69,7 @@ BlenderPanel::BlenderPanel(wxWindow* parent, const wxString& title, bool auto_vi
     SetBackgroundColor(StateColor(wxGetApp().get_window_default_clr()));
     SetCornerRadius(1.0 * wxGetApp().em_unit());
     SetFont(wxGetApp().bold_font());
+    SetForegroundColour(wxGetApp().get_label_clr_default());   // inherited by the controls created in the panel
 
     const int em = wxGetApp().em_unit();
     m_outer = new wxBoxSizer(wxVERTICAL);
@@ -85,6 +86,8 @@ int BlenderPanel::header_height() const { return int(2.6 * wxGetApp().em_unit())
 
 void BlenderPanel::sys_color_changed()
 {
+    SetForegroundColour(wxGetApp().get_label_clr_default());
+    m_coloured_children = size_t(-1);   // recolour the controls on the next idle
     SetBackgroundColour(wxGetApp().get_window_default_clr());
     SetBackgroundColor(StateColor(wxGetApp().get_window_default_clr()));
     Refresh();
@@ -130,9 +133,32 @@ void BlenderPanel::on_left_down(wxMouseEvent& evt)
     relayout();
 }
 
+void BlenderPanel::apply_text_colours(wxWindow* window)
+{
+    for (wxWindow* child : window->GetChildren()) {
+        const wxColour c = child->GetForegroundColour();
+        const int lo = std::min({ int(c.Red()), int(c.Green()), int(c.Blue()) });
+        const int hi = std::max({ int(c.Red()), int(c.Green()), int(c.Blue()) });
+        const bool greyish = !c.IsOk() || (hi - lo < 24 && hi < 205);
+        if (greyish) {
+            child->SetForegroundColour(wxGetApp().get_label_clr_default());
+            child->Refresh();
+        }
+        apply_text_colours(child);
+    }
+}
+
 void BlenderPanel::on_idle(wxIdleEvent& evt)
 {
     evt.Skip();
+    // controls are added to the panel after it is made, and some reset their colours later
+    size_t count = 0;
+    for (wxWindowList::compatibility_iterator n = GetChildren().GetFirst(); n; n = n->GetNext())
+        count += 1 + n->GetData()->GetChildren().GetCount();
+    if (count != m_coloured_children) {
+        m_coloured_children = count;
+        apply_text_colours(this);
+    }
     if (m_collapsed || !m_auto_visibility)
         return;
     // follow the section: hidden while everything in it is hidden
