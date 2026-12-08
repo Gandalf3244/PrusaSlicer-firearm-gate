@@ -2522,6 +2522,10 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
                 std::string err{print->validate(&warnings)};
                 if (!err.empty()) {
                     s_print_statuses[bed_index] = PrintStatus::invalid;
+                } else if (s_print_statuses[bed_index] == PrintStatus::invalid) {
+                    // Valid again although nothing in the print changed: the firearm-part check
+                    // (FirearmGate) refuses a print while it runs and lets it through once done.
+                    s_print_statuses[bed_index] = PrintStatus::idle;
                 }
             });
         }
