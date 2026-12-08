@@ -194,8 +194,11 @@ public:
     // Show/hide a whole line in custom_control, if this line contains opt_key
     void            show_line(const t_config_option_key& opt_key, bool show);
 
-	void			set_name(const wxString& new_name) { stb->SetLabel(new_name); }
-	wxString		get_name() const { return stb->GetLabel(); }
+	// Blender theme: a group without a static box may show its name elsewhere (a BlenderPanel header)
+	std::function<void(const wxString&)> on_name_changed;
+	void			set_name(const wxString& new_name) { if (stb) stb->SetLabel(new_name); m_name = new_name; if (on_name_changed) on_name_changed(new_name); }
+	wxString		get_name() const { return stb ? stb->GetLabel() : m_name; }
+	wxString		m_name;
 
 	inline void		enable() { for (auto& field : m_fields) field.second->enable(); }
     inline void		disable() { for (auto& field : m_fields) field.second->disable(); }

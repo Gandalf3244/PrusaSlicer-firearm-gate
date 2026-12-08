@@ -566,7 +566,8 @@ wxBitmapBundle* PresetComboBox::get_bmp(  std::string bitmap_key, bool wide_icon
         {
             // Paint the color bars.
             bmps.emplace_back(get_empty_bmp_bundle(thin_space_icon_width, icon_height));
-            if (m_type == Preset::TYPE_SLA_MATERIAL)
+            if (m_type == Preset::TYPE_SLA_MATERIAL || (m_type == Preset::TYPE_FILAMENT && !material_rgb.empty()))
+                // Blender theme: the selected filament's spool icon is drawn in the filament colour
                 bmps.emplace_back(bitmap_cache().from_svg(main_icon_name, 16, 16, dark_mode, material_rgb));
             else
                 bmps.emplace_back(get_bmp_bundle(main_icon_name));
@@ -1120,6 +1121,14 @@ void PlaterPresetComboBox::update()
             single_bar = filament_rgb == extruder_rgb;
 
             bitmap_key += single_bar ? filament_rgb : filament_rgb + extruder_rgb;
+            // Blender theme: the selected filament shows its colour in its name (see the end of
+            // update()), not as a colour bar
+            if (is_selected && single_bar) {
+                material_rgb = filament_rgb;   // tints the spool icon instead
+                filament_rgb.clear();
+                extruder_rgb.clear();
+                bitmap_key += ",named";
+            }
         }
         else if (m_type == Preset::TYPE_SLA_MATERIAL) {
             material_rgb = is_selected ? m_preset_bundle->sla_materials.get_edited_preset().config.opt_string("material_colour") : preset.config.opt_string("material_colour");
@@ -1256,6 +1265,19 @@ void PlaterPresetComboBox::update()
             set_label_marker(Append(separator(L("Add/Remove materials")), *bmp), LABEL_ITEM_WIZARD_MATERIALS);
         else
             set_label_marker(Append(separator(L("Add/Remove printers")), *bmp), LABEL_ITEM_WIZARD_PRINTERS);
+    }
+
+    // Blender theme: the selected filament's name in its own colour, lightened until readable on the dark field
+    if (m_type == Preset::TYPE_FILAMENT && selected_filament_preset != nullptr) {
+        ColorRGB rgb;
+        if (decode_color(selected_filament_preset->config.opt_string("filament_colour", 0), rgb)) {
+            const auto lum = [](const ColorRGB& c) { return 0.2126f * c.r() + 0.7152f * c.g() + 0.0722f * c.b(); };
+            for (int i = 0; i < 12 && lum(rgb) < 0.45f; ++i)
+                rgb = ColorRGB(0.8f * rgb.r() + 0.2f, 0.8f * rgb.g() + 0.2f, 0.8f * rgb.b() + 0.2f);
+            SetForegroundColour(wxColour(int(rgb.r() * 255.0f), int(rgb.g() * 255.0f), int(rgb.b() * 255.0f)));
+        }
+        else
+            SetForegroundColour(wxGetApp().get_label_clr_default());
     }
 
     update_selection();

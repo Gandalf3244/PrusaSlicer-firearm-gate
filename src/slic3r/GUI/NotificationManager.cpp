@@ -2,6 +2,7 @@
 ///|/
 ///|/ PrusaSlicer is released under the terms of the AGPLv3 or higher
 ///|/
+#include "LiquidGlass.hpp"
 #include "NotificationManager.hpp"
 
 #include "HintNotification.hpp"
@@ -207,7 +208,24 @@ void NotificationManager::PopNotification::render(GLCanvas3D& canvas, float init
 		fading_pop = true;
 	}
 	
-	bool bgrnd_color_pop = push_background_color();
+	// Liquid Glass theme: the notification is a glass panel (tinted for warnings / errors) drawn
+	// under its now transparent ImGui window
+	bool bgrnd_color_pop = false;
+	const bool glass = LiquidGlass::active() && !m_is_gray && (m_state != EState::FadingOut || m_current_fade_opacity > 0.35f);
+	if (glass) {
+		LiquidGlass::Style st;
+		st.radius = st.bezel = st.thickness = 16.0f * wxGetApp().imgui()->get_style_scaling();
+		if (m_data.level == NotificationLevel::ErrorNotificationLevel)
+			st.tint = { 0.85f, 0.28f, 0.28f, 0.30f };
+		else if (m_data.level == NotificationLevel::WarningNotificationLevel)
+			st.tint = { 0.95f, 0.65f, 0.20f, 0.25f };
+		const float y1 = (float)cnv_size.get_height() - win_pos.y;
+		LiquidGlass::draw(win_pos.x - m_window_width, y1 - m_window_height, win_pos.x, y1, st);
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+		ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+	}
+	else
+		bgrnd_color_pop = push_background_color();
 	
 	
 	// name of window indentifies window - has to be unique string
@@ -233,6 +251,8 @@ void NotificationManager::PopNotification::render(GLCanvas3D& canvas, float init
 	}
 	ImGuiPureWrap::end();
 
+	if (glass)
+		ImGui::PopStyleColor(2);
 	if (bgrnd_color_pop)
 		ImGui::PopStyleColor();
 
@@ -2924,7 +2944,7 @@ void NotificationManager::render_notifications(GLCanvas3D& canvas, float overlay
 {
 	sort_notifications();
 	
-	float last_y = 0.0f;
+	float last_y = m_bottom_reserve;
 
 	for (const auto& notification : m_pop_notifications) {
 		if (notification->get_state() != PopNotification::EState::Hidden) {

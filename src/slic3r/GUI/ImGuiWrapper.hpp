@@ -71,6 +71,8 @@ public:
 
     void new_frame();
     void render();
+    // Liquid Glass theme: glass panels under the ImGui windows (called by render())
+    void render_glass_under_windows();
 
     float scaled(float x) const { return x * m_font_size; }
     ImVec2 scaled(float x, float y) const { return ImVec2(x * m_font_size, y * m_font_size); }

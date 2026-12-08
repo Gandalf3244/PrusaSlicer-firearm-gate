@@ -1,3 +1,4 @@
+#include "BlenderPanel.hpp"
 #include "TopBar.hpp"
 #include "TopBarMenus.hpp"
 
@@ -67,6 +68,12 @@ void TopBarItemsCtrl::Button::set_selected(bool selected)
 {
     m_is_selected = selected;
 
+    // Blender theme: the active workspace tab is a #303030 tab with white text, the others grey text
+    if (wxGetApp().dark_mode()) {
+        m_foreground_color = m_is_selected ? wxColour(255, 255, 255) : wxColour(179, 179, 179);
+        m_background_color = m_is_selected ? wxColour(48, 48, 48) : wxColour(24, 24, 24);
+        return;
+    }
     m_foreground_color = m_is_selected ? wxGetApp().get_window_default_clr(): wxGetApp().get_label_clr_default() ;
     m_background_color = m_is_selected ? wxGetApp().get_label_clr_default() : 
 #ifdef _WIN32
@@ -84,6 +91,12 @@ void TopBarItemsCtrl::Button::set_hovered(bool hovered)
     this->GetParent()->Refresh(); // force redraw a background of the selected mode button
 #endif /* no _WIN32 */
 
+    if (wxGetApp().dark_mode()) {
+        m_background_color = m_is_selected ? wxColour(48, 48, 48) : hovered ? wxColour(40, 40, 40) : wxColour(24, 24, 24);
+        this->Refresh();
+        this->Update();
+        return;
+    }
     m_background_color =    m_is_selected ? wxGetApp().get_label_clr_default()     :
                             hovered       ? wxGetApp().get_color_selected_btn_bg() :
                             
@@ -106,9 +119,17 @@ void TopBarItemsCtrl::Button::render()
 
     // Draw def rect with rounded corners
 
-    dc.SetPen(m_background_color);
-    dc.SetBrush(m_background_color);
-    dc.DrawRoundedRectangle(rc, int(0.4* em));
+    if (wxGetApp().dark_mode() && m_is_selected) {
+        // Liquid Glass theme: the active workspace tab is a glass pill on the bar
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        dc.SetBrush(wxColour(24, 24, 24));
+        dc.DrawRectangle(rc);
+        draw_glass_panel(dc, rc, 0.6 * em, wxColour(52, 52, 52), false, 0.9);
+    } else {
+        dc.SetPen(m_background_color);
+        dc.SetBrush(m_background_color);
+        dc.DrawRoundedRectangle(rc, int(0.4* em));
+    }
 
     wxPoint pt = { 0, 0 };
 
@@ -402,6 +423,8 @@ TopBarItemsCtrl::TopBarItemsCtrl(wxWindow *parent, TopBarMenus* menus/* = nullpt
     ,m_cb_settings_btn(cb_settings_btn)
 {
     wxGetApp().UpdateDarkUI(this);
+    if (wxGetApp().dark_mode())
+        SetBackgroundColour(wxColour(24, 24, 24));   // Blender theme: the top bar is #181818
 
 #ifdef _WIN32
     SetDoubleBuffered(true);

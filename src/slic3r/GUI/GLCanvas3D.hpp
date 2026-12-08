@@ -188,6 +188,8 @@ wxDECLARE_EVENT(EVT_GLCANVAS_RENDER_TIMER, wxTimerEvent/*RenderTimerEvent*/);
 wxDECLARE_EVENT(EVT_GLCANVAS_TOOLBAR_HIGHLIGHTER_TIMER, wxTimerEvent);
 wxDECLARE_EVENT(EVT_GLCANVAS_GIZMO_HIGHLIGHTER_TIMER, wxTimerEvent);
 
+class GlassControls;
+
 class GLCanvas3D
 {
     static const double DefaultCameraZoomToBoxMarginFactor;
@@ -1002,6 +1004,22 @@ private:
     void _picking_pass();
     void _rectangular_selection_picking_pass();
     void _render_background();
+    // Blender theme: orange outline around the selected parts (screen-space, from a mask of their visible pixels).
+    struct ScreenTexture
+    {
+        unsigned int id{ 0 };
+        int w{ 0 };
+        int h{ 0 };
+        // copies the current back buffer (w x h) into this texture
+        void copy_from_backbuffer(int width, int height);
+    };
+    ScreenTexture m_scene_tex;
+    std::unique_ptr<GlassControls> m_glass_controls;
+    ScreenTexture m_mask_tex;
+    void _render_selection_outline();
+    // Debug aid: PRUSA_UI_SNAPSHOT_DIR=<dir>; create <dir>/request to get <dir>/canvas.png
+    // (this 3D view) and, on GTK, <dir>/window.png (the main window) of the next frame.
+    void debug_snapshot();
     void _render_bed(const Transform3d& view_matrix, const Transform3d& projection_matrix, bool bottom);
     void _render_bed_axes();
     void _render_bed_for_picking(const Transform3d& view_matrix, const Transform3d& projection_matrix, bool bottom);

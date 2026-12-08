@@ -356,6 +356,8 @@ private:
     int contains_mouse_vertical(const Vec2d& mouse_pos, const GLCanvas3D& parent) const;
 
     void render_background(float left, float top, float right, float bottom, float border_w, float border_h) const;
+    // width (NDC) of the bar being rendered, to tell the whole bar from a pressed item in render_background()
+    float m_glass_bar_w{ 0.0f };
     void render_horizontal(const GLCanvas3D& parent);
     void render_vertical(const GLCanvas3D& parent);
 

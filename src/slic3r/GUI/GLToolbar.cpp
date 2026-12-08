@@ -2,6 +2,7 @@
 ///|/
 ///|/ PrusaSlicer is released under the terms of the AGPLv3 or higher
 ///|/
+#include "LiquidGlass.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/libslic3r.h"
 
@@ -1046,6 +1047,12 @@ int GLToolbar::contains_mouse_vertical(const Vec2d& mouse_pos, const GLCanvas3D&
 
 void GLToolbar::render_background(float left, float top, float right, float bottom, float border_w, float border_h) const
 {
+    // Liquid Glass theme: a glass bar, and Blender's blue key for a pressed item (see LiquidGlass)
+    if (LiquidGlass::active()) {
+        const bool whole_bar = std::abs((right - left) - m_glass_bar_w) < 1e-4f;
+        LiquidGlass::draw_ndc(left, top, right, bottom, whole_bar ? LiquidGlass::bar_style(m_layout.scale) : LiquidGlass::active_item_style(m_layout.scale));
+        return;
+    }
     const unsigned int tex_id = m_background_texture.texture.get_id();
     const float tex_width = (float)m_background_texture.texture.get_width();
     const float tex_height = (float)m_background_texture.texture.get_height();
@@ -1218,6 +1225,7 @@ void GLToolbar::render_horizontal(const GLCanvas3D& parent)
     const float border_h = 2.0f * m_layout.border * inv_cnv_h;
     const float width = 2.0f * get_width() * inv_cnv_w;
     const float height = 2.0f * get_height() * inv_cnv_h;
+    m_glass_bar_w = width;
 
     const float separator_stride = separator_size + gap_size_x;
     const float icon_stride = icons_size_x + 2 * gap_size_x;
@@ -1286,6 +1294,7 @@ void GLToolbar::render_vertical(const GLCanvas3D& parent)
     const float border_h = 2.0f * m_layout.border * inv_cnv_h;
     const float width = 2.0f * get_width() * inv_cnv_w;
     const float height = 2.0f * get_height() * inv_cnv_h;
+    m_glass_bar_w = width;
 
     const float separator_stride = separator_size + gap_size_y;
     const float icon_stride = icons_size_y + 2 * gap_size_y;

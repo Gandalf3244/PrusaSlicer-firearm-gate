@@ -292,6 +292,8 @@ public:
 	void device_ejected();
 	// renders notifications in queue and deletes expired ones
 	void render_notifications(GLCanvas3D& canvas, float overlay_width);
+	// Liquid Glass theme: px kept free at the bottom right (the floating "Slice now")
+	void set_bottom_reserve(float px) { m_bottom_reserve = px; }
 	// finds and closes all notifications of given type
 	void close_notification_of_type(const NotificationType type);
 	// Hides warnings in G-code preview. Should be called from plater only when 3d view/ preview is changed
@@ -915,6 +917,7 @@ private:
 	bool                         m_in_preview { false };
 	// True if the layer editing is enabled in Plater, so that the notifications are shifted left of it.
 	bool                         m_move_from_overlay { false };
+	float m_bottom_reserve { 0.0f };
 	// Timestamp of last rendering
 	int64_t						 m_last_render { 0LL };
 	// Notification types that can be shown multiple types at once (compared by text)

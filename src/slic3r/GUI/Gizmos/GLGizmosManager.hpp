@@ -245,6 +245,8 @@ private:
                      bool              control_down   = false);
     
     void render_background(float left, float top, float right, float bottom, float border_w, float border_h) const;
+    // Liquid Glass theme: the bar floats this far in from the left edge of the canvas (px)
+    float glass_offset() const { return 10.0f * m_layout.scale; }
 
     void do_render_overlay() const;
     bool generate_icons_texture();

@@ -146,7 +146,7 @@ static const wxString axes_color_text[] = { "#990000", "#009900", "#000099" };
 static const wxString axes_color_back[] = { "#f5dcdc", "#dcf5dc", "#dcdcf5" };
 
 ObjectManipulation::ObjectManipulation(wxWindow* parent) :
-    OG_Settings(parent, true)
+    OG_Settings(parent, false)   // Blender theme: no static box, the BlenderPanel around it carries the title
 {
     m_imperial_units = wxGetApp().app_config->get_bool("use_inches");
     m_use_colors     = wxGetApp().app_config->get_bool("color_mapinulation_panel");
@@ -558,7 +558,9 @@ void ObjectManipulation::Show(const bool show)
 
 bool ObjectManipulation::IsShown()
 {
-	return dynamic_cast<const wxStaticBoxSizer*>(m_og->sizer)->GetStaticBox()->IsShown(); //  m_og->get_grid_sizer()->IsShown(2);
+	if (const auto* sb = dynamic_cast<const wxStaticBoxSizer*>(m_og->sizer))
+		return sb->GetStaticBox()->IsShown();
+	return m_og->sizer->AreAnyItemsShown();
 }
 
 void ObjectManipulation::UpdateAndShow(const bool show)

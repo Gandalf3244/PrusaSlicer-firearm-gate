@@ -29,10 +29,16 @@
 #include <numeric>
 
 static const float GROUND_Z = -0.02f;
-static const Slic3r::ColorRGBA DEFAULT_MODEL_COLOR             = Slic3r::ColorRGBA::DARK_GRAY();
+// Blender theme: a dark plate with a fine grid on Blender's floor grid, red / green axis lines.
+static const Slic3r::ColorRGBA DEFAULT_MODEL_COLOR             = { 0.165f, 0.165f, 0.173f, 1.0f };
+static const Slic3r::ColorRGBA FLOOR_MINOR_COLOR               = { 0.275f, 0.275f, 0.275f, 1.0f };
+static const Slic3r::ColorRGBA FLOOR_MAJOR_COLOR               = { 0.33f, 0.33f, 0.33f, 1.0f };
+static const Slic3r::ColorRGBA AXIS_X_COLOR                    = { 1.0f, 0.2f, 0.322f, 1.0f };
+static const Slic3r::ColorRGBA AXIS_Y_COLOR                    = { 0.545f, 0.863f, 0.0f, 1.0f };
+static const Slic3r::ColorRGBA BED_CONTOUR_COLOR               = { 0.50f, 0.50f, 0.53f, 1.0f };
 static const Slic3r::ColorRGBA PICKING_MODEL_COLOR             = Slic3r::ColorRGBA::BLACK();
-static const Slic3r::ColorRGBA DEFAULT_SOLID_GRID_COLOR        = { 0.9f, 0.9f, 0.9f, 1.0f };
-static const Slic3r::ColorRGBA DEFAULT_TRANSPARENT_GRID_COLOR  = { 0.9f, 0.9f, 0.9f, 0.6f };
+static const Slic3r::ColorRGBA DEFAULT_SOLID_GRID_COLOR        = { 0.29f, 0.29f, 0.31f, 1.0f };
+static const Slic3r::ColorRGBA DEFAULT_TRANSPARENT_GRID_COLOR  = { 0.29f, 0.29f, 0.31f, 0.6f };
 static const Slic3r::ColorRGBA DISABLED_MODEL_COLOR            = { 0.6f, 0.6f, 0.6f, 0.75f };
 
 namespace Slic3r {
@@ -93,6 +99,10 @@ bool Bed3D::set_shape(const Pointfs& bed_shape, const double max_print_height, c
     m_triangles.reset();
     m_gridlines.reset();
     m_contourlines.reset();
+    m_floor_minor.reset();
+    m_floor_major.reset();
+    m_floor_axis_x.reset();
+    m_floor_axis_y.reset();
     m_texture.reset();
     m_model.reset();
 
@@ -145,6 +155,9 @@ void Bed3D::render(GLCanvas3D& canvas, const Transform3d& view_matrix, const Tra
         mat.translate(s_multiple_beds.get_bed_translation(i));
         render_internal(canvas, mat, projection_matrix, bottom, scale_factor, show_texture, false, is_thumbnail || i == bed_to_highlight);
     }
+
+    if (!is_thumbnail && !bottom)
+        render_floor(view_matrix, projection_matrix, true);
 
     if (m_digits_models.empty()) {
         for (size_t i = 0; i < 10; ++i) {
@@ -377,7 +390,7 @@ void Bed3D::init_contourlines()
     }
 
     m_contourlines.init_from(std::move(init_data));
-    m_contourlines.set_color({ 1.0f, 1.0f, 1.0f, 0.5f });
+    m_contourlines.set_color(BED_CONTOUR_COLOR);
 }
 
 // Try to match the print bed shape with the shape of an active profile. If such a match exists,
@@ -406,12 +419,79 @@ std::tuple<Bed3D::Type, std::string, std::string> Bed3D::detect_type(const Point
 
 void Bed3D::render_axes()
 {
-    if (m_build_volume.valid())
-        m_axes.render(Transform3d::Identity(), 0.25f);
+    // Blender theme: the axes are the red / green floor lines drawn by render_floor().
+}
+
+void Bed3D::init_floor()
+{
+    if (m_floor_minor.is_initialized() || !m_build_volume.valid())
+        return;
+    const BoundingBoxf bb = m_build_volume.bounding_volume2d();
+    const double margin = std::max(300.0, 1.5 * std::max(bb.size().x(), bb.size().y()));
+    const double x0 = 10.0 * std::floor((bb.min.x() - margin) / 10.0), x1 = 10.0 * std::ceil((bb.max.x() + margin) / 10.0);
+    const double y0 = 10.0 * std::floor((bb.min.y() - margin) / 10.0), y1 = 10.0 * std::ceil((bb.max.y() + margin) / 10.0);
+    const float z = GROUND_Z - 0.01f;
+    auto lines = [](GLModel& m, const std::vector<std::pair<Vec3f, Vec3f>>& segs, const ColorRGBA& color) {
+        GLModel::Geometry g;
+        g.format = { GLModel::Geometry::EPrimitiveType::Lines, GLModel::Geometry::EVertexLayout::P3 };
+        g.reserve_vertices(2 * segs.size());
+        g.reserve_indices(2 * segs.size());
+        for (const auto& s : segs) {
+            g.add_vertex(s.first);
+            g.add_vertex(s.second);
+            const unsigned int n = (unsigned int)g.vertices_count();
+            g.add_line(n - 2, n - 1);
+        }
+        m.init_from(std::move(g));
+        m.set_color(color);
+    };
+    std::vector<std::pair<Vec3f, Vec3f>> minor, major;
+    for (double x = x0; x <= x1 + 1e-6; x += 10.0) {
+        if (std::abs(x) < 1e-6) continue;   // the Y axis line goes there
+        (std::abs(std::fmod(x, 100.0)) < 1e-6 ? major : minor).push_back({ Vec3f(float(x), float(y0), z), Vec3f(float(x), float(y1), z) });
+    }
+    for (double y = y0; y <= y1 + 1e-6; y += 10.0) {
+        if (std::abs(y) < 1e-6) continue;   // the X axis line goes there
+        (std::abs(std::fmod(y, 100.0)) < 1e-6 ? major : minor).push_back({ Vec3f(float(x0), float(y), z), Vec3f(float(x1), float(y), z) });
+    }
+    lines(m_floor_minor, minor, FLOOR_MINOR_COLOR);
+    lines(m_floor_major, major, FLOOR_MAJOR_COLOR);
+    // the X / Y axis lines only along the plate (no floor beyond it)
+    lines(m_floor_axis_x, { { Vec3f(float(bb.min.x()), 0.0f, z + 0.005f), Vec3f(float(bb.max.x()), 0.0f, z + 0.005f) } }, AXIS_X_COLOR);
+    lines(m_floor_axis_y, { { Vec3f(0.0f, float(bb.min.y()), z + 0.005f), Vec3f(0.0f, float(bb.max.y()), z + 0.005f) } }, AXIS_Y_COLOR);
+}
+
+void Bed3D::render_floor(const Transform3d& view_matrix, const Transform3d& projection_matrix, bool axes)
+{
+    init_floor();
+    GLShaderProgram* shader = wxGetApp().get_shader("flat");
+    if (shader == nullptr || !m_floor_minor.is_initialized())
+        return;
+    shader->start_using();
+    shader->set_uniform("view_model_matrix", view_matrix);
+    shader->set_uniform("projection_matrix", projection_matrix);
+    glsafe(::glEnable(GL_DEPTH_TEST));
+    glsafe(::glDepthMask(GL_FALSE));
+#if !SLIC3R_OPENGL_ES
+    if (!OpenGLManager::get_gl_info().is_core_profile())
+        glsafe(::glLineWidth((axes ? 2.0f : 1.0f) * m_scale_factor));
+#endif // !SLIC3R_OPENGL_ES
+    if (axes) {
+        m_floor_axis_x.render();
+        m_floor_axis_y.render();
+    } else {
+        m_floor_minor.render();
+        m_floor_major.render();
+    }
+    glsafe(::glDepthMask(GL_TRUE));
+    shader->stop_using();
 }
 
 void Bed3D::render_system(GLCanvas3D& canvas, const Transform3d& view_matrix, const Transform3d& projection_matrix, bool bottom, bool show_texture, bool is_active)
 {
+    // Printer beds keep their own model and texture (with the printer's logo); custom beds get
+    // the Blender-style plate (render_custom).
+
     if (m_models_overlap && s_multiple_beds.get_number_of_beds() + int(s_multiple_beds.should_show_next_bed()) > 1) {
         render_default(bottom, false, show_texture, view_matrix, projection_matrix);
         return;
@@ -580,6 +660,11 @@ void Bed3D::render_model(const Transform3d& view_matrix, const Transform3d& proj
 
 void Bed3D::render_custom(GLCanvas3D& canvas, const Transform3d& view_matrix, const Transform3d& projection_matrix, bool bottom, bool show_texture, bool picking, bool is_active)
 {
+    // Blender theme: see render_system().
+    init_internal_model_from_file();
+    render_default(bottom, picking, show_texture, view_matrix, projection_matrix);
+    return;
+
     if ((m_texture_filename.empty() && m_model_filename.empty())
      || (m_models_overlap && s_multiple_beds.get_number_of_beds() + int(s_multiple_beds.should_show_next_bed()) > 1)) {
         render_default(bottom, picking, show_texture, view_matrix, projection_matrix);
@@ -613,7 +698,7 @@ void Bed3D::render_default(bool bottom, bool picking, bool show_texture, const T
         glsafe(::glEnable(GL_BLEND));
         glsafe(::glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
 
-        const bool has_model = !m_model.model.get_filename().empty() && ! m_models_overlap;
+        const bool has_model = false;   // Blender theme: the plate is always drawn
         if (!has_model && !bottom) {
             // draw background
             glsafe(::glDepthMask(GL_FALSE));
@@ -627,15 +712,15 @@ void Bed3D::render_default(bool bottom, bool picking, bool show_texture, const T
             if (!OpenGLManager::get_gl_info().is_core_profile())
                 glsafe(::glLineWidth(1.5f * m_scale_factor));
 #endif // !SLIC3R_OPENGL_ES
-            m_gridlines.set_color(has_model && !bottom ? DEFAULT_SOLID_GRID_COLOR : DEFAULT_TRANSPARENT_GRID_COLOR);
+            m_gridlines.set_color(!bottom ? DEFAULT_SOLID_GRID_COLOR : DEFAULT_TRANSPARENT_GRID_COLOR);
             m_gridlines.render();
         }
-        else
-            render_contour(view_matrix, projection_matrix);
-
         glsafe(::glDisable(GL_BLEND));
-
         shader->stop_using();
+
+        // Blender theme: a brighter outline on the plate (as before when the grid is hidden)
+        if (!show_texture || !bottom)
+            render_contour(view_matrix, projection_matrix);
     }
 }
 

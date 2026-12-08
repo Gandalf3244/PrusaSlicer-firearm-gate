@@ -64,7 +64,7 @@ class Sidebar : public wxPanel
     Plater*             m_plater            { nullptr };
 
     wxScrolledWindow*   m_scrolled_panel    { nullptr };
-    wxPanel*            m_presets_panel     { nullptr }; // Used for MSW better layouts
+    wxWindow*           m_presets_panel     { nullptr }; // Blender theme: the "Presets" panel
 
     wxFlexGridSizer*    m_presets_sizer     { nullptr };
     wxBoxSizer*         m_filaments_sizer   { nullptr };
@@ -86,6 +86,7 @@ class Sidebar : public wxPanel
 
     wxButton*       m_btn_export_gcode          { nullptr };
     wxButton*       m_btn_reslice               { nullptr };
+    mutable bool    m_reslice_wanted            { false };
     wxButton*       m_btn_connect_gcode         { nullptr };
     ScalableButton* m_btn_send_gcode            { nullptr };
     ScalableButton* m_btn_export_gcode_removable{ nullptr }; //exports to removable drives (appears only if removable drive is connected)
@@ -140,6 +141,12 @@ public:
     void enable_buttons(bool enable);
     void set_btn_label(const ActionButtonType btn_type, const wxString& label) const;
     bool show_reslice(bool show) const;
+    // Liquid Glass theme: "Slice now" floats over the 3D view (GlassControls); the sidebar keeps
+    // the button's state and handler but never shows it.
+    bool reslice_wanted() const { return m_reslice_wanted; }
+    bool reslice_enabled() const;
+    wxString reslice_label() const;
+    void click_reslice();
     bool show_export(bool show) const;
     bool show_send(bool show) const;
     bool show_export_removable(bool show) const;

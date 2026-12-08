@@ -110,6 +110,12 @@ set(SLIC3R_GUI_SOURCES
     GUI/GLTexture.hpp
     GUI/GLTexture.cpp
     GUI/GLToolbar.hpp
+    GUI/LiquidGlass.hpp
+    GUI/LiquidGlass.cpp
+    GUI/GlassControls.hpp
+    GUI/GlassControls.cpp
+    GUI/BlenderPanel.hpp
+    GUI/BlenderPanel.cpp
     GUI/GLToolbar.cpp
     GUI/GCodeViewer.hpp
     GUI/GCodeViewer.cpp    

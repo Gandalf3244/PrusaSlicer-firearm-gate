@@ -19,7 +19,9 @@
 ///|/
 #include "Sidebar.hpp"
 #include "FrequentlyChangedParameters.hpp"
+#include "BlenderPanel.hpp"
 #include "Plater.hpp"
+#include "GLCanvas3D.hpp"
 
 #include <cstddef>
 #include <string>
@@ -150,11 +152,12 @@ renumber_virtual_extruders(Plater& plater, unsigned int num_physical, bool take_
     return true;
 }
 
-class ObjectInfo : public wxStaticBoxSizer
+class ObjectInfo : public wxBoxSizer
 {
     std::string m_warning_icon_name{ "exclamation" };
 public:
     ObjectInfo(wxWindow *parent);
+    BlenderPanel* panel{ nullptr };   // Blender theme: the "Info" panel holding the labels
 
     wxStaticBitmap *manifold_warning_icon;
     wxStaticBitmap *info_icon;
@@ -171,11 +174,13 @@ public:
     void        update_warning_icon(const std::string& warning_icon_name);
 };
 
-ObjectInfo::ObjectInfo(wxWindow *parent) :
-    wxStaticBoxSizer(new wxStaticBox(parent, wxID_ANY, _L("Info")), wxVERTICAL)
+ObjectInfo::ObjectInfo(wxWindow *owner) :
+    wxBoxSizer(wxVERTICAL)
 {
-    GetStaticBox()->SetFont(wxGetApp().bold_font());
-    wxGetApp().UpdateDarkUI(GetStaticBox());
+    panel = new BlenderPanel(owner, _L("Info"));
+    wxBoxSizer::Add(panel, 0, wxEXPAND);
+    wxWindow* parent = panel;
+    wxSizer* body = panel->content();
 
     auto *grid_sizer = new wxFlexGridSizer(4, 5, 15);
     grid_sizer->SetFlexibleDirection(wxHORIZONTAL);
@@ -205,7 +210,7 @@ ObjectInfo::ObjectInfo(wxWindow *parent) :
     label_volume = init_info_label(&info_volume, _L("Volume"), volume_info_sizer);
 
     init_info_label(&info_facets, _L("Facets"));
-    Add(grid_sizer, 0, wxEXPAND);
+    body->Add(grid_sizer, 0, wxEXPAND);
 
     info_manifold = new wxStaticText(parent, wxID_ANY, "");
     info_manifold->SetFont(wxGetApp().small_font());
@@ -213,7 +218,7 @@ ObjectInfo::ObjectInfo(wxWindow *parent) :
     auto *sizer_manifold = new wxBoxSizer(wxHORIZONTAL);
     sizer_manifold->Add(manifold_warning_icon, 0, wxLEFT, 2);
     sizer_manifold->Add(info_manifold, 0, wxLEFT, 2);
-    Add(sizer_manifold, 0, wxEXPAND | wxTOP, 4);
+    body->Add(sizer_manifold, 0, wxEXPAND | wxTOP, 4);
 
     sla_hidden_items = { label_volume, info_volume, };
 
@@ -251,21 +256,23 @@ enum SlicedInfoIdx
     siCount
 };
 
-class SlicedInfo : public wxStaticBoxSizer
+class SlicedInfo : public wxBoxSizer
 {
 public:
     SlicedInfo(wxWindow *parent);
+    BlenderPanel* panel{ nullptr };   // Blender theme: the "Sliced Info" panel
     void SetTextAndShow(SlicedInfoIdx idx, const wxString& text, const wxString& new_label="");
 
 private:
     std::vector<std::pair<wxStaticText*, wxStaticText*>> info_vec;
 };
 
-SlicedInfo::SlicedInfo(wxWindow *parent) :
-    wxStaticBoxSizer(new wxStaticBox(parent, wxID_ANY, _L("Sliced Info")), wxVERTICAL)
+SlicedInfo::SlicedInfo(wxWindow *owner) :
+    wxBoxSizer(wxVERTICAL)
 {
-    GetStaticBox()->SetFont(wxGetApp().bold_font());
-    wxGetApp().UpdateDarkUI(GetStaticBox());
+    panel = new BlenderPanel(owner, _L("Sliced Info"));
+    wxBoxSizer::Add(panel, 0, wxEXPAND);
+    wxWindow* parent = panel;
 
     auto *grid_sizer = new wxFlexGridSizer(2, 5, 15);
     grid_sizer->SetFlexibleDirection(wxVERTICAL);
@@ -290,7 +297,7 @@ SlicedInfo::SlicedInfo(wxWindow *parent) :
     init_info_label(_L("Estimated printing time"));
     init_info_label(_L("Number of tool changes"));
 
-    Add(grid_sizer, 0, wxEXPAND);
+    panel->content()->Add(grid_sizer, 0, wxEXPAND);
     this->Show(false);
 }
 
@@ -431,18 +438,16 @@ Sidebar::Sidebar(Plater *parent)
     m_presets_sizer->AddGrowableCol(0, 1);
     m_presets_sizer->SetFlexibleDirection(wxBOTH);
 
-    bool is_msw = false;
+    // Blender theme: the sections are Blender panels on a darker sidebar
+    SetBackgroundColour(BlenderPanel::region_colour());
+    m_scrolled_panel->SetBackgroundColour(BlenderPanel::region_colour());
+    bool is_msw = true;   // the presets always live in their own panel now
 #ifdef __WINDOWS__
     m_scrolled_panel->SetDoubleBuffered(true);
-
-    m_presets_panel = new wxPanel(m_scrolled_panel, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL);
-    wxGetApp().UpdateDarkUI(m_presets_panel);
-    m_presets_panel->SetSizer(m_presets_sizer);
-
-    is_msw = true;
-#else
-    m_presets_panel = m_scrolled_panel;
 #endif //__WINDOWS__
+    auto* presets_panel = new BlenderPanel(m_scrolled_panel, _L("Presets"));
+    presets_panel->content()->Add(m_presets_sizer, 0, wxEXPAND);
+    m_presets_panel = presets_panel;
 
     m_filaments_sizer = new wxBoxSizer(wxVERTICAL);
 
@@ -568,23 +573,27 @@ Sidebar::Sidebar(Plater *parent)
     wxBoxSizer* params_sizer = new wxBoxSizer(wxVERTICAL);
 
     // Frequently changed parameters
-    m_frequently_changed_parameters = std::make_unique<FreqChangedParams>(m_scrolled_panel);
-    params_sizer->Add(m_frequently_changed_parameters->get_sizer(), 0, wxEXPAND | wxTOP | wxBOTTOM
-#ifdef __WXGTK3__
-        | wxRIGHT
-#endif // __WXGTK3__
-        , wxOSX ? 1 : margin_5);
+    m_frequently_changed_parameters = std::make_unique<FreqChangedParams>(m_presets_panel);
+    presets_panel->content()->Add(m_frequently_changed_parameters->get_sizer(), 0, wxEXPAND | wxTOP, wxOSX ? 1 : margin_5);
     if (m_btn_full_spectrum)
         m_presets_sizer->Show(size_t(4), int(m_combos_filament.size()) >= 2);
 
     // Object List
-    m_object_list = new ObjectList(m_scrolled_panel);
-    params_sizer->Add(m_object_list->get_sizer(), 1, wxEXPAND);
+    auto* objects_panel = new BlenderPanel(m_scrolled_panel, _L("Objects"), true);
+    m_object_list = new ObjectList(objects_panel);
+    objects_panel->content()->Add(m_object_list->get_sizer(), 1, wxEXPAND);
+    params_sizer->Add(objects_panel, 1, wxEXPAND | wxTOP, margin_5);
 
     // Object Manipulations
-    m_object_manipulation = std::make_unique<ObjectManipulation>(m_scrolled_panel);
+    auto* manipulation_panel = new BlenderPanel(m_scrolled_panel, _L("Object manipulation"), true);
+    m_object_manipulation = std::make_unique<ObjectManipulation>(manipulation_panel);
     m_object_manipulation->Hide();
-    params_sizer->Add(m_object_manipulation->get_sizer(), 0, wxEXPAND | wxTOP, margin_5);
+    manipulation_panel->content()->Add(m_object_manipulation->get_sizer(), 0, wxEXPAND);
+    m_object_manipulation->get_og()->on_name_changed = [manipulation_panel](const wxString& name) {
+        wxString title = name;
+        manipulation_panel->set_title(title.Trim(true).Trim(false));
+    };
+    params_sizer->Add(manipulation_panel, 0, wxEXPAND | wxTOP, margin_5);
 
     // Frequently Object Settings
     m_object_settings = std::make_unique<ObjectSettings>(m_scrolled_panel);
@@ -603,7 +612,7 @@ Sidebar::Sidebar(Plater *parent)
     int size_margin = wxGTK3 ? wxLEFT | wxRIGHT : wxLEFT;
 
     is_msw ?
-        scrolled_sizer->Add(m_presets_panel, 0, wxEXPAND | size_margin, margin_5) :
+        scrolled_sizer->Add(m_presets_panel, 0, wxEXPAND | size_margin | wxTOP, margin_5) :
         scrolled_sizer->Add(m_presets_sizer, 0, wxEXPAND | size_margin, margin_5);
     scrolled_sizer->Add(params_sizer, 1, wxEXPAND | size_margin, margin_5);
     scrolled_sizer->Add(m_object_info, 0, wxEXPAND | wxTOP | size_margin, margin_5);
@@ -1074,8 +1083,14 @@ void Sidebar::sys_color_changed()
 #ifdef _WIN32
     wxWindowUpdateLocker noUpdates(this);
 
-    for (wxWindow* win : std::vector<wxWindow*>{ this, m_sliced_info->GetStaticBox(), m_object_info->GetStaticBox(), m_btn_reslice, m_btn_export_gcode })
+    for (wxWindow* win : std::vector<wxWindow*>{ this, m_sliced_info->panel, m_object_info->panel, m_btn_reslice, m_btn_export_gcode })
         wxGetApp().UpdateDarkUI(win);
+    // Blender theme: panels in the window colour on the darker sidebar
+    SetBackgroundColour(BlenderPanel::region_colour());
+    m_scrolled_panel->SetBackgroundColour(BlenderPanel::region_colour());
+    for (BlenderPanel* panel : { m_sliced_info->panel, m_object_info->panel, dynamic_cast<BlenderPanel*>(m_presets_panel) })
+        if (panel != nullptr)
+            panel->sys_color_changed();
     for (wxWindow* win : std::vector<wxWindow*>{ m_scrolled_panel, m_presets_panel })
         wxGetApp().UpdateAllStaticTextDarkUI(win);
     for (wxWindow* btn : std::vector<wxWindow*>{ m_btn_reslice, m_btn_export_gcode, m_btn_connect_gcode })
@@ -1504,7 +1519,25 @@ bool Sidebar::show_reslice(bool show) const {
     if (this->m_autoslicing_mode) {
         return false;
     }
-    return m_btn_reslice->Show(show);
+    // Liquid Glass theme: the 3D view shows the button (GlassControls), the sidebar keeps it hidden
+    const bool changed = m_reslice_wanted != show || m_btn_reslice->IsShown();
+    m_reslice_wanted = show;
+    m_btn_reslice->Show(false);
+    if (m_plater != nullptr && m_plater->canvas3D() != nullptr)
+        m_plater->canvas3D()->set_as_dirty();
+    return changed;
+}
+
+bool Sidebar::reslice_enabled() const { return m_btn_reslice->IsEnabled(); }
+wxString Sidebar::reslice_label() const { return m_btn_reslice->GetLabelText(); }
+
+void Sidebar::click_reslice()
+{
+    if (!m_btn_reslice->IsEnabled())
+        return;
+    wxCommandEvent evt(wxEVT_BUTTON, m_btn_reslice->GetId());
+    evt.SetEventObject(m_btn_reslice);
+    m_btn_reslice->GetEventHandler()->ProcessEvent(evt);
 }
 bool Sidebar::show_export(bool show) const {
     if (this->m_autoslicing_mode) {

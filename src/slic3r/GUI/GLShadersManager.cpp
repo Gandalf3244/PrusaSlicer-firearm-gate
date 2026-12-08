@@ -57,6 +57,11 @@ std::pair<bool, std::string> GLShadersManager::init()
     valid &= append_shader("flat_texture", { prefix + "flat_texture.vs", prefix + "flat_texture.fs" });
     // used to render 3D scene background
     valid &= append_shader("background", { prefix + "background.vs", prefix + "background.fs" });
+    // Blender theme: copy of the rendered scene back to the screen, and the orange selection outline
+    valid &= append_shader("screen_copy", { prefix + "background.vs", prefix + "screen_copy.fs" });
+    valid &= append_shader("selection_outline", { prefix + "background.vs", prefix + "selection_outline.fs" });
+    // Liquid Glass theme: the floating controls over the 3D view
+    valid &= append_shader("liquid_glass", { prefix + "liquid_glass.vs", prefix + "liquid_glass.fs" });
 #if SLIC3R_OPENGL_ES
     // used to render dashed lines
     valid &= append_shader("dashed_lines", { prefix + "dashed_lines.vs", prefix + "dashed_lines.fs" });

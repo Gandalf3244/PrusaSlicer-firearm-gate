@@ -69,6 +69,14 @@
 #include <wx/tooltip.h>
 #include <wx/debug.h>
 #include <wx/fontutil.h>
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif // __WXGTK__
+#include <boost/filesystem.hpp>
+#include "MainFrame.hpp"
+#include "LiquidGlass.hpp"
+#include "GlassControls.hpp"
+#include "Sidebar.hpp"
 
 // Print now includes tbb, and tbb includes Windows. This breaks compilation of wxWidgets if included before wx.
 #include "libslic3r/Print.hpp"
@@ -101,10 +109,16 @@ extern std::vector<GLuint> s_th_tex_id;
 
 static constexpr const float TRACKBALLSIZE = 0.8f;
 
-static const Slic3r::ColorRGBA DEFAULT_BG_DARK_COLOR  = { 0.478f, 0.478f, 0.478f, 1.0f };
-static const Slic3r::ColorRGBA DEFAULT_BG_LIGHT_COLOR = { 0.753f, 0.753f, 0.753f, 1.0f };
-static const Slic3r::ColorRGBA ERROR_BG_DARK_COLOR    = { 0.478f, 0.192f, 0.039f, 1.0f };
-static const Slic3r::ColorRGBA ERROR_BG_LIGHT_COLOR   = { 0.753f, 0.192f, 0.039f, 1.0f };
+// Liquid Glass theme: floating toolbars sit this far from the canvas edges / apart (px at 100 % scaling)
+static constexpr float GLASS_MARGIN = 10.0f;
+static constexpr float GLASS_GAP    = 8.0f;
+static float glass_scale() { return 0.1f * float(Slic3r::GUI::wxGetApp().em_unit()); }
+
+// Blender theme: flat #393939 viewport; a muted red when something is outside the bed.
+static const Slic3r::ColorRGBA DEFAULT_BG_DARK_COLOR  = { 0.2235f, 0.2235f, 0.2235f, 1.0f };
+static const Slic3r::ColorRGBA DEFAULT_BG_LIGHT_COLOR = { 0.2235f, 0.2235f, 0.2235f, 1.0f };
+static const Slic3r::ColorRGBA ERROR_BG_DARK_COLOR    = { 0.30f, 0.17f, 0.17f, 1.0f };
+static const Slic3r::ColorRGBA ERROR_BG_LIGHT_COLOR   = { 0.36f, 0.19f, 0.19f, 1.0f };
 
 #define SHOW_IMGUI_DEMO_WINDOW
 #ifdef SHOW_IMGUI_DEMO_WINDOW
@@ -2200,6 +2214,8 @@ void GLCanvas3D::render()
 
         if (m_picking_enabled && m_rectangle_selection.is_dragging())
             m_rectangle_selection.render(*this);
+
+        _render_selection_outline();
     } else {
         const auto &prints{wxGetApp().plater()->get_fff_prints()};
 
@@ -2310,6 +2326,7 @@ void GLCanvas3D::render()
 
     wxGetApp().plater()->get_mouse3d_controller().render_settings_dialog(*this);
 
+    wxGetApp().plater()->get_notification_manager()->set_bottom_reserve(m_glass_controls ? m_glass_controls->bottom_reserve() : 0.0f);
     wxGetApp().plater()->get_notification_manager()->render_notifications(*this, get_overlay_window_width());
 
     if (! s_multiple_beds.is_autoslicing())
@@ -2317,6 +2334,7 @@ void GLCanvas3D::render()
 
     wxGetApp().imgui()->render();
 
+    debug_snapshot();
     m_canvas->SwapBuffers();
     m_render_stats.increment_fps_counter();
 }
@@ -3039,6 +3057,9 @@ void GLCanvas3D::on_idle(wxIdleEvent& evt)
 {
     if (!m_initialized)
         return;
+    static const bool snapshots = ::getenv("PRUSA_UI_SNAPSHOT_DIR") != nullptr;
+    if (snapshots && !m_render_timer.IsRunning())
+        schedule_extra_frame(400);
 
     m_dirty |= m_main_toolbar.update_items_state();
     m_dirty |= m_undoredo_toolbar.update_items_state();
@@ -3626,6 +3647,10 @@ void GLCanvas3D::on_timer(wxTimerEvent& evt)
 void GLCanvas3D::on_render_timer(wxTimerEvent& evt)
 {
     m_dirty = true;
+    // Debug snapshots (see debug_snapshot()): render even when the window is covered, as no paint event comes then.
+    static const bool snapshots = ::getenv("PRUSA_UI_SNAPSHOT_DIR") != nullptr;
+    if (snapshots)
+        render();
 
     // no need to wake up idle
     // right after this event, idle event is fired
@@ -3760,6 +3785,14 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
 		printf((format_mouse_event_debug_message(evt) + " - other\n").c_str());
 #endif /* SLIC3R_DEBUG_MOUSE_EVENTS */
 	}
+
+    if (m_glass_controls && m_glass_controls->on_mouse(evt, pos.cast<float>())) {
+        if (evt.LeftUp() || evt.MiddleUp() || evt.RightUp())
+            mouse_up_cleanup();
+        m_mouse.set_start_position_3D_as_invalid();
+        m_dirty = true;
+        return;
+    }
 
     if (m_main_toolbar.on_mouse(evt, *this)) {
         if (evt.LeftUp() || evt.MiddleUp() || evt.RightUp())
@@ -6059,6 +6092,177 @@ void GLCanvas3D::_rectangular_selection_picking_pass()
     _update_volumes_hover_state();
 }
 
+void GLCanvas3D::ScreenTexture::copy_from_backbuffer(int width, int height)
+{
+    if (id == 0)
+        glsafe(::glGenTextures(1, &id));
+    glsafe(::glBindTexture(GL_TEXTURE_2D, id));
+    if (width != w || height != h) {
+        glsafe(::glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr));
+        glsafe(::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+        glsafe(::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+        glsafe(::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+        glsafe(::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
+        w = width;
+        h = height;
+    }
+    glsafe(::glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height));
+    glsafe(::glBindTexture(GL_TEXTURE_2D, 0));
+}
+
+void GLCanvas3D::_render_selection_outline()
+{
+    if (!wxGetApp().is_editor() || !m_main_toolbar.is_enabled())
+        return;   // 3D editor only
+
+    std::vector<GLVolume*> selected;
+    for (GLVolume* v : m_volumes.volumes)
+        if (v != nullptr && v->selected && v->is_active && !v->is_modifier && !v->is_wipe_tower())
+            selected.push_back(v);
+    if (selected.empty())
+        return;
+
+    GLShaderProgram* flat    = wxGetApp().get_shader("flat");
+    GLShaderProgram* copy    = wxGetApp().get_shader("screen_copy");
+    GLShaderProgram* outline = wxGetApp().get_shader("selection_outline");
+    if (flat == nullptr || copy == nullptr || outline == nullptr || !m_background.is_initialized())
+        return;
+
+    const Size& cnv_size = get_canvas_size();
+    const int w = cnv_size.get_width();
+    const int h = cnv_size.get_height();
+    if (w <= 0 || h <= 0)
+        return;
+
+    // 1. keep the scene
+    m_scene_tex.copy_from_backbuffer(w, h);
+
+    // 2. mask: the visible pixels of the selected parts, white on black
+    GLfloat clear[4];
+    glsafe(::glGetFloatv(GL_COLOR_CLEAR_VALUE, clear));
+    glsafe(::glClearColor(0.0f, 0.0f, 0.0f, 1.0f));
+    glsafe(::glClear(GL_COLOR_BUFFER_BIT));
+    glsafe(::glClearColor(clear[0], clear[1], clear[2], clear[3]));
+    glsafe(::glEnable(GL_DEPTH_TEST));
+    glsafe(::glDepthFunc(GL_LEQUAL));
+    glsafe(::glDepthMask(GL_FALSE));
+    glsafe(::glDisable(GL_BLEND));
+    const Camera& camera = wxGetApp().plater()->get_camera();
+    flat->start_using();
+    flat->set_uniform("projection_matrix", camera.get_projection_matrix());
+    for (GLVolume* v : selected) {
+        flat->set_uniform("view_model_matrix", camera.get_view_matrix() * v->world_matrix());
+        const ColorRGBA old = v->model.get_color();
+        v->model.set_color(ColorRGBA::WHITE());
+        v->render();
+        v->model.set_color(old);
+    }
+    flat->stop_using();
+    m_mask_tex.copy_from_backbuffer(w, h);
+    glsafe(::glDepthFunc(GL_LESS));
+    glsafe(::glDepthMask(GL_TRUE));
+
+    // 3. scene back, then the outline over it
+    glsafe(::glDisable(GL_DEPTH_TEST));
+    glsafe(::glActiveTexture(GL_TEXTURE0));
+    copy->start_using();
+    copy->set_uniform("screen_tex", 0);
+    glsafe(::glBindTexture(GL_TEXTURE_2D, m_scene_tex.id));
+    m_background.render();
+    copy->stop_using();
+
+    glsafe(::glEnable(GL_BLEND));
+    glsafe(::glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+    outline->start_using();
+    outline->set_uniform("mask_tex", 0);
+#if ENABLE_RETINA_GL
+    const float px = std::max(1.0f, m_retina_helper->get_scale_factor());
+#else
+    const float px = 1.0f;
+#endif // ENABLE_RETINA_GL
+    outline->set_uniform("texel", Vec2f(px / float(w), px / float(h)));
+    outline->set_uniform("outline_color", ColorRGBA(1.0f, 0.667f, 0.251f, 1.0f));
+    glsafe(::glBindTexture(GL_TEXTURE_2D, m_mask_tex.id));
+    m_background.render();
+    outline->stop_using();
+    glsafe(::glBindTexture(GL_TEXTURE_2D, 0));
+    glsafe(::glDisable(GL_BLEND));
+    glsafe(::glEnable(GL_DEPTH_TEST));
+}
+
+void GLCanvas3D::debug_snapshot()
+{
+    static const char* dir = ::getenv("PRUSA_UI_SNAPSHOT_DIR");
+    if (dir == nullptr || *dir == '\0')
+        return;
+    schedule_extra_frame(400);   // keep rendering so a request is picked up without user input
+    boost::system::error_code ec;
+    // optional one-shot commands, so a test run can set up a scene without input
+    const auto command = [dir, &ec](const char* name) {
+        const boost::filesystem::path p = boost::filesystem::path(dir) / name;
+        if (!boost::filesystem::exists(p, ec))
+            return false;
+        boost::filesystem::remove(p, ec);
+        return true;
+    };
+    if (command("arrange"))
+        wxGetApp().CallAfter([]() { wxGetApp().plater()->arrange(false); });
+    if (command("select_first"))
+        wxGetApp().CallAfter([this]() { m_selection.add_object(0, true); wxGetApp().obj_list()->update_selections(); set_as_dirty(); });
+    if (command("mode_expert"))
+        wxGetApp().CallAfter([]() { wxGetApp().save_mode(comExpert); });
+    if (command("tab_preview"))
+        wxGetApp().CallAfter([]() { wxGetApp().plater()->select_view_3D("Preview"); });
+    if (command("tab_3d"))
+        wxGetApp().CallAfter([]() { wxGetApp().mainframe->select_tab(size_t(0)); wxGetApp().plater()->select_view_3D("3D"); });
+    if (command("tab_print"))
+        wxGetApp().CallAfter([]() { wxGetApp().mainframe->select_tab(size_t(1)); });
+    if (command("slice"))
+        wxGetApp().CallAfter([]() { wxGetApp().plater()->reslice(); });
+    if (command("dump_status"))
+        BOOST_LOG_TRIVIAL(error) << "UI-DEBUG status=" << int(s_print_statuses[s_multiple_beds.get_active_bed()])
+                                 << " occupied=" << s_multiple_beds.is_bed_occupied(s_multiple_beds.get_active_bed())
+                                 << " enabled=" << wxGetApp().plater()->sidebar().reslice_enabled()
+                                 << " wanted=" << wxGetApp().plater()->sidebar().reslice_wanted()
+                                 << " label=" << into_u8(wxGetApp().plater()->sidebar().reslice_label());
+    if (command("select_none"))
+        wxGetApp().CallAfter([]() { wxGetApp().plater()->deselect_all(); });
+    for (const char* view : { "iso", "top", "front" })
+        if (command((std::string("view_") + view).c_str()))
+            wxGetApp().CallAfter([view]() { wxGetApp().plater()->select_view(view); });
+    const boost::filesystem::path request = boost::filesystem::path(dir) / "request";
+    if (!boost::filesystem::exists(request, ec))
+        return;
+    boost::filesystem::remove(request, ec);
+
+    const Size& cnv_size = get_canvas_size();
+    const int w = cnv_size.get_width(), h = cnv_size.get_height();
+    if (w <= 0 || h <= 0)
+        return;
+    std::vector<unsigned char> px(size_t(w) * size_t(h) * 3);
+    glsafe(::glPixelStorei(GL_PACK_ALIGNMENT, 1));
+    glsafe(::glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data()));
+    unsigned char* rgb = (unsigned char*)malloc(px.size());   // wxImage takes ownership
+    for (int y = 0; y < h; ++y)
+        memcpy(rgb + size_t(y) * w * 3, px.data() + size_t(h - 1 - y) * w * 3, size_t(w) * 3);
+    wxImage img(w, h, rgb);
+    img.SaveFile(wxString::FromUTF8((boost::filesystem::path(dir) / "canvas.png").string()), wxBITMAP_TYPE_PNG);
+
+#ifdef __WXGTK__
+    if (wxWindow* top = wxGetApp().mainframe) {
+        GtkWidget* widget = static_cast<GtkWidget*>(top->GetHandle());
+        GdkWindow* gw = widget != nullptr ? gtk_widget_get_window(widget) : nullptr;
+        if (gw != nullptr) {
+            GdkPixbuf* pb = gdk_pixbuf_get_from_window(gw, 0, 0, gdk_window_get_width(gw), gdk_window_get_height(gw));
+            if (pb != nullptr) {
+                gdk_pixbuf_save(pb, (boost::filesystem::path(dir) / "window.png").string().c_str(), "png", nullptr, nullptr);
+                g_object_unref(pb);
+            }
+        }
+    }
+#endif // __WXGTK__
+}
+
 void GLCanvas3D::_render_background()
 {
     bool use_error_color = false;
@@ -6371,6 +6575,8 @@ void GLCanvas3D::_check_and_update_toolbar_icon_scale()
 void GLCanvas3D::_render_overlays()
 {
     glsafe(::glDisable(GL_DEPTH_TEST));
+    // Liquid Glass theme: the floating controls refract this copy of the rendered scene
+    LiquidGlass::begin(*this);
 
     // main toolbar and undoredo toolbar need to be both updated before rendering because both their sizes are needed
     // to correctly place them
@@ -6382,6 +6588,12 @@ void GLCanvas3D::_render_overlays()
     _render_undoredo_toolbar();
     _render_collapse_toolbar();
     _render_view_toolbar();
+
+    // Liquid Glass theme: "Slice now", the navigation gizmo, zoom / perspective
+    if (!m_glass_controls)
+        m_glass_controls = std::make_unique<GlassControls>(*this);
+    if (m_glass_controls->render())
+        schedule_extra_frame(16);
 
     if (m_layers_editing.last_object_id >= 0 && m_layers_editing.object_max_z() > 0.0f)
         m_layers_editing.render_overlay(*this);
@@ -6780,11 +6992,12 @@ void GLCanvas3D::_render_main_toolbar()
         return;
 
     const Size cnv_size = get_canvas_size();
-    const float top = 0.5f * (float)cnv_size.get_height();
+    // Liquid Glass theme: the bars float GLASS_MARGIN in from the edges, GLASS_GAP apart
+    const float top = 0.5f * (float)cnv_size.get_height() - GLASS_MARGIN * glass_scale();
 
     GLToolbar& collapse_toolbar = wxGetApp().plater()->get_collapse_toolbar();
     const float collapse_toolbar_width = collapse_toolbar.is_enabled() ? collapse_toolbar.get_width() : 0.0f;
-    const float left = -0.5f * (m_main_toolbar.get_width() + m_undoredo_toolbar.get_width() + collapse_toolbar_width);
+    const float left = -0.5f * (m_main_toolbar.get_width() + m_undoredo_toolbar.get_width() + collapse_toolbar_width + GLASS_GAP * glass_scale());
 
     m_main_toolbar.set_position(top, left);
     m_main_toolbar.render(*this);
@@ -6798,10 +7011,10 @@ void GLCanvas3D::_render_undoredo_toolbar()
         return;
 
     const Size cnv_size = get_canvas_size();
-    const float top = 0.5f * (float)cnv_size.get_height();
+    const float top = 0.5f * (float)cnv_size.get_height() - GLASS_MARGIN * glass_scale();
     GLToolbar& collapse_toolbar = wxGetApp().plater()->get_collapse_toolbar();
     const float collapse_toolbar_width = collapse_toolbar.is_enabled() ? collapse_toolbar.get_width() : 0.0f;
-    const float left = m_main_toolbar.get_width() - 0.5f * (m_main_toolbar.get_width() + m_undoredo_toolbar.get_width() + collapse_toolbar_width);
+    const float left = m_main_toolbar.get_width() + GLASS_GAP * glass_scale() - 0.5f * (m_main_toolbar.get_width() + m_undoredo_toolbar.get_width() + collapse_toolbar_width + GLASS_GAP * glass_scale());
 
     m_undoredo_toolbar.set_position(top, left);
     m_undoredo_toolbar.render(*this);
@@ -6815,13 +7028,13 @@ void GLCanvas3D::_render_collapse_toolbar() const
 
     const Size cnv_size = get_canvas_size();
     const float band = m_layers_editing.is_enabled() ? (wxGetApp().imgui()->get_style_scaling() * LayersEditing::THICKNESS_BAR_WIDTH) : 0.0;
-    const float top  = 0.5f * (float)cnv_size.get_height();
+    const float top  = 0.5f * (float)cnv_size.get_height() - GLASS_MARGIN * glass_scale();
 #if ENABLE_HACK_GCODEVIEWER_SLOW_ON_MAC
     // When the application is run as GCodeViewer, render the collapse toolbar outside of the screen
     const float left = wxGetApp().is_gcode_viewer() ? 0.5f * (float)cnv_size.get_width() :
         0.5f * (float)cnv_size.get_width() - collapse_toolbar.get_width() - band;
 #else
-    const float left = 0.5f * (float)cnv_size.get_width() - collapse_toolbar.get_width() - band;
+    const float left = 0.5f * (float)cnv_size.get_width() - collapse_toolbar.get_width() - band - GLASS_MARGIN * glass_scale();
 #endif // ENABLE_HACK_GCODEVIEWER_SLOW_ON_MAC
 
     collapse_toolbar.set_position(top, left);
@@ -6834,8 +7047,8 @@ void GLCanvas3D::_render_view_toolbar() const
 
     const Size cnv_size = get_canvas_size();
     // places the toolbar on the bottom-left corner of the 3d scene
-    const float top = -0.5f * (float)cnv_size.get_height() + view_toolbar.get_height();
-    const float left = -0.5f * (float)cnv_size.get_width();
+    const float top = -0.5f * (float)cnv_size.get_height() + view_toolbar.get_height() + GLASS_MARGIN * glass_scale();
+    const float left = -0.5f * (float)cnv_size.get_width() + GLASS_MARGIN * glass_scale();
     view_toolbar.set_position(top, left);
     view_toolbar.render(*this);
 }

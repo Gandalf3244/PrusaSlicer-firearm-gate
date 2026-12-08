@@ -26,6 +26,8 @@
 #ifndef IMGUI_DEFINE_MATH_OPERATORS
 #define IMGUI_DEFINE_MATH_OPERATORS
 #endif
+#include "LiquidGlass.hpp"
+#include <cstring>
 #include <imgui/imgui_internal.h>
 
 #include "libslic3r/libslic3r.h"
@@ -408,6 +410,7 @@ void ImGuiWrapper::new_frame()
 void ImGuiWrapper::render()
 {
     ImGui::Render();
+    render_glass_under_windows();
     render_draw_data(ImGui::GetDrawData());
     m_new_frame_open = false;
 
@@ -416,6 +419,31 @@ void ImGuiWrapper::render()
         // It will be rebuilt in the next call of new_frame including these.
         destroy_font();
         this->set_requires_extra_frame();
+    }
+}
+
+void ImGuiWrapper::render_glass_under_windows()
+{
+    // Liquid Glass theme: every ImGui window floating over the 3D view (legend, gizmo panels,
+    // menus, tooltips) gets a glass panel under it. Notifications draw their own.
+    if (!LiquidGlass::active())
+        return;
+    ImGuiContext& g = *GImGui;
+    const float h = ImGui::GetIO().DisplaySize.y;
+    for (ImGuiWindow* w : g.Windows) {
+        if (w == nullptr || !w->Active || w->Hidden || w->Size.x < 8.0f || w->Size.y < 8.0f)
+            continue;
+        if ((w->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_NoBackground)) != 0)
+            continue;
+        if (w->Name != nullptr && std::strncmp(w->Name, "!!Ntfctn", 8) == 0)
+            continue;
+        const bool popup = (w->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) != 0;
+        LiquidGlass::Style st;
+        st.radius = popup ? 8.0f * m_style_scaling : 10.0f * m_style_scaling;
+        st.bezel = st.thickness = 14.0f * m_style_scaling;
+        st.shadow = popup ? 1.2f : 1.0f;
+        st.tint = popup ? ColorRGBA(0.08f, 0.08f, 0.08f, 0.35f) : ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
+        LiquidGlass::draw(w->Pos.x, h - (w->Pos.y + w->Size.y), w->Pos.x + w->Size.x, h - w->Pos.y, st);
     }
 }
 
@@ -1315,9 +1343,14 @@ void ImGuiWrapper::init_style()
         style.Colors[entity] = color;
     };
 
-    // Window
-    style.WindowRounding = 4.0f;
+    // Window (Liquid Glass theme: the windows are glass, see render_glass_under_windows(); their own
+    // background only tints it a little)
+    style.WindowRounding = 10.0f;
+    style.PopupRounding = 8.0f;
+    style.FrameRounding = 4.0f;
+    style.WindowBorderSize = 0.0f;
     set_color(ImGuiCol_WindowBg,        ImGuiPureWrap::COL_WINDOW_BACKGROUND);
+    set_color(ImGuiCol_PopupBg,         ImVec4(0.09f, 0.09f, 0.09f, 0.55f));
     set_color(ImGuiCol_TitleBgActive,   ImGuiPureWrap::COL_ORANGE_DARK);
 
     // Generics

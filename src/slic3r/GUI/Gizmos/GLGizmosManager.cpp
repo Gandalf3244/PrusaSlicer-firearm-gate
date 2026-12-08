@@ -3,6 +3,7 @@
 ///|/
 ///|/ PrusaSlicer is released under the terms of the AGPLv3 or higher
 ///|/
+#include "slic3r/GUI/LiquidGlass.hpp"
 #include "libslic3r/libslic3r.h"
 #include "GLGizmosManager.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
@@ -74,10 +75,11 @@ GLGizmosManager::EType GLGizmosManager::get_gizmo_from_mouse(const Vec2d &mouse_
     float stride_y   = m_layout.scaled_stride_y();
     float gap_x      = m_layout.scaled_gap_x();
     float top_y      = 0.5f * (cnv_h - height) + border;
+    const float mx   = (float)mouse_pos(0) - glass_offset();
 
     // is mouse horizontally in the area?
-    if (border <= (float) mouse_pos(0) &&
-         (float) mouse_pos(0) <= (border+gap_x + icons_size)) {
+    if (border <= mx &&
+         mx <= (border+gap_x + icons_size)) {
         // which icon is it on?
         size_t from_top = (size_t) ((float) mouse_pos(1) - top_y) / stride_y;
         // is it really on the icon or already past the border?
@@ -755,7 +757,7 @@ void GLGizmosManager::render_arrow(const GLCanvas3D& parent, EType highlighted_t
     const float inv_cnv_w = 1.0f / cnv_w;
     const float inv_cnv_h = 1.0f / cnv_h;
 
-    const float top_x = -1.0f;
+    const float top_x = -1.0f + 2.0f * glass_offset() * inv_cnv_w;
     float top_y = get_scaled_total_height() * inv_cnv_h;
 
     const float icons_size_x = 2.0f * m_layout.scaled_icons_size() * inv_cnv_w;
@@ -808,10 +810,13 @@ void GLGizmosManager::do_render_overlay() const
     const float border_h = 2.0f * m_layout.scaled_border() * inv_cnv_h;
     const float border_w = 2.0f * m_layout.scaled_border() * inv_cnv_w;
 
-    float top_x = -1.0f;
+    float top_x = -1.0f + 2.0f * glass_offset() * inv_cnv_w;
     float top_y = 0.5f * height;
 
-    render_background(top_x, top_y, top_x + width, top_y - height, border_w, border_h);
+    if (LiquidGlass::active())
+        LiquidGlass::draw_ndc(top_x, top_y, top_x + width, top_y - height, LiquidGlass::bar_style(m_layout.scale));
+    else
+        render_background(top_x, top_y, top_x + width, top_y - height, border_w, border_h);
 
     const float margin_w = border_w + m_layout.scaled_gap_x() * inv_cnv_w;
 
@@ -840,8 +845,12 @@ void GLGizmosManager::do_render_overlay() const
     for (size_t idx : selectable_idxs) {
         GLGizmoBase* gizmo = m_gizmos[idx].get();
 
-        if (m_current == idx)
-            render_background(top_x - margin_w, top_y + border_h, top_x + icons_size_x + margin_w, top_y - icons_size_y - border_h, border_w, border_h);
+        if (m_current == idx) {
+            if (LiquidGlass::active())
+                LiquidGlass::draw_ndc(top_x - 0.5f * margin_w, top_y + 0.5f * border_h, top_x + icons_size_x + 0.5f * margin_w, top_y - icons_size_y - 0.5f * border_h, LiquidGlass::active_item_style(m_layout.scale));
+            else
+                render_background(top_x - margin_w, top_y + border_h, top_x + icons_size_x + margin_w, top_y - icons_size_y - border_h, border_w, border_h);
+        }
 
         const unsigned int sprite_id = gizmo->get_sprite_id();
         // higlighted state needs to be decided first so its highlighting in every other state

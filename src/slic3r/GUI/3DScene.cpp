@@ -214,8 +214,9 @@ void GLVolume::NonManifoldEdges::update()
     m_update_needed = false;
 }
 
-const ColorRGBA GLVolume::SELECTED_COLOR         = ColorRGBA::GREEN();
-const ColorRGBA GLVolume::HOVER_SELECT_COLOR     = { 0.4f, 0.9f, 0.1f, 1.0f };
+// Blender theme: selection in Blender's active-object orange.
+const ColorRGBA GLVolume::SELECTED_COLOR         = { 1.0f, 0.667f, 0.251f, 1.0f };
+const ColorRGBA GLVolume::HOVER_SELECT_COLOR     = { 1.0f, 0.80f, 0.55f, 1.0f };
 const ColorRGBA GLVolume::HOVER_DESELECT_COLOR   = { 1.0f, 0.75f, 0.75f, 1.0f };
 const ColorRGBA GLVolume::OUTSIDE_COLOR          = { 0.0f, 0.38f, 0.8f, 1.0f };
 const ColorRGBA GLVolume::SELECTED_OUTSIDE_COLOR = { 0.19f, 0.58f, 1.0f, 1.0f };
@@ -281,8 +282,14 @@ void GLVolume::set_render_color(bool force_transparent)
             const ColorRGBA rc = outside ? SELECTED_OUTSIDE_COLOR : SELECTED_COLOR;
             if (color == NEGATIVE_VOLUME_COLOR || color == PARAMETER_MODIFIER_COLOR || color == SUPPORT_BLOCKER_COLOR || color == SUPPORT_ENFORCER_COLOR)
                 set_render_color(ColorRGBA(rc.r() * color.r(), rc.g() * color.g(), rc.b() * color.b(), rc.a() * color.a()));
-            else
+            else if (outside)
                 set_render_color(rc);
+            else {
+                // Blender theme: the selection is the orange outline (GLCanvas3D::_render_selection_outline);
+                // the part keeps its colour, a little brighter (more while only hovered).
+                const float k = selected ? 1.06f : 1.15f;
+                set_render_color(ColorRGBA(std::min(1.0f, color.r() * k), std::min(1.0f, color.g() * k), std::min(1.0f, color.b() * k), color.a()));
+            }
         }
         else if (disabled)
             set_render_color(DISABLED_COLOR);
@@ -1038,6 +1045,11 @@ void GLVolumeCollection::update_colors_by_extruder(const DynamicPrintConfig* con
             }
         }
     }
+
+    // Blender theme: with one filament, objects show in Blender's solid-mode grey; with several,
+    // each keeps its filament colour so parts can still be told apart.
+    if (physical_cnt == 1 && virtual_extruders.empty() && !colors.empty() && !colors[0].first.empty())
+        colors[0].second = { 0.80f, 0.80f, 0.80f };
 
     for (GLVolume* volume : volumes) {
         if (volume == nullptr || volume->is_modifier || volume->is_wipe_tower() || volume->is_sla_pad() || volume->is_sla_support())
