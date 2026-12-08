@@ -6198,7 +6198,7 @@ void GLCanvas3D::debug_snapshot()
     schedule_extra_frame(400);   // keep rendering so a request is picked up without user input
     boost::system::error_code ec;
     // optional one-shot commands, so a test run can set up a scene without input
-    const auto command = [dir, &ec](const char* name) {
+    const auto command = [&ec](const char* name) {   // `dir` is static: used without capture (MSVC C3495)
         const boost::filesystem::path p = boost::filesystem::path(dir) / name;
         if (!boost::filesystem::exists(p, ec))
             return false;
