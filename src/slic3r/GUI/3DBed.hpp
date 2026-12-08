@@ -45,10 +45,6 @@ private:
     GLModel m_triangles;
     GLModel m_gridlines;
     GLModel m_contourlines;
-    GLModel m_floor_minor;
-    GLModel m_floor_major;
-    GLModel m_floor_axis_x;
-    GLModel m_floor_axis_y;
     GLTexture m_texture;
     // temporary texture shown until the main texture has still no levels compressed
     GLTexture m_temp_texture;
@@ -92,8 +88,6 @@ private:
     void init_triangles();
     void init_gridlines();
     void init_contourlines();
-    void init_floor();
-    void render_floor(const Transform3d& view_matrix, const Transform3d& projection_matrix, bool axes);
     void init_internal_model_from_file();
     static std::tuple<Type, std::string, std::string> detect_type(const Pointfs& shape);
     void render_internal(GLCanvas3D& canvas, const Transform3d& view_matrix, const Transform3d& projection_matrix, bool bottom, float scale_factor,
