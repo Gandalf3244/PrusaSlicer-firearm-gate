@@ -68,10 +68,10 @@ void TopBarItemsCtrl::Button::set_selected(bool selected)
 {
     m_is_selected = selected;
 
-    // Blender theme: the active workspace tab is a #303030 tab with white text, the others grey text
+    // Orange / grey theme: the active workspace tab is orange with white text, the others light grey text
     if (wxGetApp().dark_mode()) {
-        m_foreground_color = m_is_selected ? wxColour(255, 255, 255) : wxColour(179, 179, 179);
-        m_background_color = m_is_selected ? wxColour(48, 48, 48) : wxColour(24, 24, 24);
+        m_foreground_color = m_is_selected ? wxColour(255, 255, 255) : wxColour(200, 200, 200);
+        m_background_color = m_is_selected ? wxColour(196, 86, 24) : wxColour(24, 24, 24);
         return;
     }
     m_foreground_color = m_is_selected ? wxGetApp().get_window_default_clr(): wxGetApp().get_label_clr_default() ;
@@ -92,7 +92,7 @@ void TopBarItemsCtrl::Button::set_hovered(bool hovered)
 #endif /* no _WIN32 */
 
     if (wxGetApp().dark_mode()) {
-        m_background_color = m_is_selected ? wxColour(48, 48, 48) : hovered ? wxColour(40, 40, 40) : wxColour(24, 24, 24);
+        m_background_color = m_is_selected ? wxColour(196, 86, 24) : hovered ? wxColour(52, 52, 52) : wxColour(24, 24, 24);
         this->Refresh();
         this->Update();
         return;
@@ -124,7 +124,7 @@ void TopBarItemsCtrl::Button::render()
         dc.SetPen(*wxTRANSPARENT_PEN);
         dc.SetBrush(wxColour(24, 24, 24));
         dc.DrawRectangle(rc);
-        draw_glass_panel(dc, rc, 0.6 * em, wxColour(52, 52, 52), false, 0.9);
+        draw_glass_panel(dc, rc, 0.6 * em, wxColour(196, 86, 24), false, 0.9);
     } else {
         dc.SetPen(m_background_color);
         dc.SetBrush(m_background_color);

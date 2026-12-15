@@ -154,11 +154,10 @@ namespace ImGuiPureWrap
 
     const ImVec4 COL_GREY_DARK         = { 0.33f, 0.33f, 0.33f, 1.0f };
     const ImVec4 COL_GREY_LIGHT        = { 0.4f, 0.4f, 0.4f, 1.0f };
-    // Blender theme: the ImGui accent is Blender's selection blue (#334d80 / #4772b3; the names stay),
-    // windows are Blender's #303030 panels
-    const ImVec4 COL_ORANGE_DARK       = { 0.200f, 0.302f, 0.502f, 1.0f };
-    const ImVec4 COL_ORANGE_LIGHT      = { 0.278f, 0.447f, 0.702f, 1.0f };
-    const ImVec4 COL_WINDOW_BACKGROUND = { 0.10f, 0.10f, 0.10f, 0.30f };   // tints the glass under it
+    // Orange / grey theme: the ImGui accent is Prusa orange (#c45618 / #ed6b21)
+    const ImVec4 COL_ORANGE_DARK       = { 0.769f, 0.337f, 0.094f, 1.0f };
+    const ImVec4 COL_ORANGE_LIGHT      = { 0.929f, 0.420f, 0.129f, 1.0f };
+    const ImVec4 COL_WINDOW_BACKGROUND = { 0.12f, 0.12f, 0.12f, 0.42f };   // tints the glass under it
     const ImVec4 COL_BUTTON_BACKGROUND = COL_ORANGE_DARK;
     const ImVec4 COL_BUTTON_HOVERED    = COL_ORANGE_LIGHT;
     const ImVec4 COL_BUTTON_ACTIVE     = COL_BUTTON_HOVERED;

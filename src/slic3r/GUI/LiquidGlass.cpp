@@ -172,7 +172,7 @@ LiquidGlass::Style LiquidGlass::active_item_style(float scale)
     s.bezel = 6.0f * scale;
     s.thickness = 6.0f * scale;
     s.shadow = 0.35f;
-    s.tint = { 0.278f, 0.447f, 0.702f, 0.88f };   // Blender's active blue #4772b3
+    s.tint = { 0.929f, 0.420f, 0.129f, 0.88f };   // Prusa orange #ed6b21
     return s;
 }
 

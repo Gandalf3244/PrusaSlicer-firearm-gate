@@ -1047,7 +1047,7 @@ int GLToolbar::contains_mouse_vertical(const Vec2d& mouse_pos, const GLCanvas3D&
 
 void GLToolbar::render_background(float left, float top, float right, float bottom, float border_w, float border_h) const
 {
-    // Liquid Glass theme: a glass bar, and Blender's blue key for a pressed item (see LiquidGlass)
+    // Liquid Glass theme: a glass bar, and an orange key for a pressed item (see LiquidGlass)
     if (LiquidGlass::active()) {
         const bool whole_bar = std::abs((right - left) - m_glass_bar_w) < 1e-4f;
         LiquidGlass::draw_ndc(left, top, right, bottom, whole_bar ? LiquidGlass::bar_style(m_layout.scale) : LiquidGlass::active_item_style(m_layout.scale));

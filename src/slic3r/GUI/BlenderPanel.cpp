@@ -9,11 +9,13 @@
 #include <wx/graphics.h>
 #include <memory>
 #include <wx/scrolwin.h>
+#include <wx/textentry.h>
+#include <wx/settings.h>
 
 namespace Slic3r {
 namespace GUI {
 
-wxColour BlenderPanel::region_colour() { return wxColour(31, 31, 31); }
+wxColour BlenderPanel::region_colour() { return wxColour(52, 52, 52); }
 
 void draw_glass_panel(wxDC& dc, const wxRect& rect, double radius, const wxColour& base, bool shadow, double strength)
 {
@@ -142,6 +144,17 @@ void BlenderPanel::apply_text_colours(wxWindow* window)
         const bool greyish = !c.IsOk() || (hi - lo < 24 && hi < 205);
         if (greyish) {
             child->SetForegroundColour(wxGetApp().get_label_clr_default());
+            child->Refresh();
+        }
+        // controls without a background of their own (checkboxes, labels, the object list on GTK)
+        // take the panel colour instead of the toolkit's default grey; text fields keep theirs
+        bool toolkit_bg = !child->UseBgCol();
+#ifdef __WXGTK__
+        // GTK: some widgets set the theme's window colour explicitly (BitmapToggleButton)
+        toolkit_bg = toolkit_bg || child->GetBackgroundColour() == wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+#endif
+        if (toolkit_bg && dynamic_cast<wxTextEntry*>(child) == nullptr) {
+            child->SetBackgroundColour(wxGetApp().get_window_default_clr());
             child->Refresh();
         }
         apply_text_colours(child);

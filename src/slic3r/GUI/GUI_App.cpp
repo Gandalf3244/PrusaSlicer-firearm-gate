@@ -1777,17 +1777,17 @@ void GUI_App::init_ui_colours()
 
     bool is_dark_mode = dark_mode();
 //#ifdef _WIN32
-    // Blender theme (dark): text #e5e5e5, hover #4a4a4a, selection Blender blue
-    m_color_label_default           = is_dark_mode ? wxColour(229, 229, 229): wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
+    // Orange / grey theme: text #ececec, hover #5a5a5a, selection Prusa orange
+    m_color_label_default           = is_dark_mode ? wxColour(236, 236, 236): wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
     m_color_highlight_label_default = is_dark_mode ? wxColour(255, 255, 255): wxSystemSettings::GetColour(/*wxSYS_COLOUR_HIGHLIGHTTEXT*/wxSYS_COLOUR_WINDOWTEXT);
-    m_color_highlight_default       = is_dark_mode ? wxColour(74, 74, 74)   : wxSystemSettings::GetColour(wxSYS_COLOUR_3DLIGHT);
+    m_color_highlight_default       = is_dark_mode ? wxColour(90, 90, 90)   : wxSystemSettings::GetColour(wxSYS_COLOUR_3DLIGHT);
     m_color_hovered_btn_label       = is_dark_mode ? wxColour(255, 255, 255): wxColour(252, 77, 1);
-    m_color_default_btn_label       = is_dark_mode ? wxColour(229, 229, 229): wxColour(203, 61, 0);
-    m_color_selected_btn_bg         = is_dark_mode ? wxColour(51, 77, 128)  : wxColour(228, 220, 216);
+    m_color_default_btn_label       = is_dark_mode ? wxColour(236, 236, 236): wxColour(203, 61, 0);
+    m_color_selected_btn_bg         = is_dark_mode ? wxColour(196, 86, 24)  : wxColour(228, 220, 216);
 //#else
 //    m_color_label_default = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
 //#endif
-    m_color_window_default          = is_dark_mode ? wxColour(43, 43, 43)   : wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    m_color_window_default          = is_dark_mode ? wxColour(68, 68, 68)   : wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
 }
 
 void GUI_App::update_ui_colours_from_appconfig()

@@ -114,11 +114,11 @@ static constexpr float GLASS_MARGIN = 10.0f;
 static constexpr float GLASS_GAP    = 8.0f;
 static float glass_scale() { return 0.1f * float(Slic3r::GUI::wxGetApp().em_unit()); }
 
-// Blender theme: flat #393939 viewport; a muted red when something is outside the bed.
-static const Slic3r::ColorRGBA DEFAULT_BG_DARK_COLOR  = { 0.2235f, 0.2235f, 0.2235f, 1.0f };
-static const Slic3r::ColorRGBA DEFAULT_BG_LIGHT_COLOR = { 0.2235f, 0.2235f, 0.2235f, 1.0f };
-static const Slic3r::ColorRGBA ERROR_BG_DARK_COLOR    = { 0.30f, 0.17f, 0.17f, 1.0f };
-static const Slic3r::ColorRGBA ERROR_BG_LIGHT_COLOR   = { 0.36f, 0.19f, 0.19f, 1.0f };
+// Orange / grey theme: flat #6b6b6b viewport (the dark bed stands out on it); muted red when something is outside the bed.
+static const Slic3r::ColorRGBA DEFAULT_BG_DARK_COLOR  = { 0.42f, 0.42f, 0.42f, 1.0f };
+static const Slic3r::ColorRGBA DEFAULT_BG_LIGHT_COLOR = { 0.42f, 0.42f, 0.42f, 1.0f };
+static const Slic3r::ColorRGBA ERROR_BG_DARK_COLOR    = { 0.48f, 0.30f, 0.30f, 1.0f };
+static const Slic3r::ColorRGBA ERROR_BG_LIGHT_COLOR   = { 0.52f, 0.32f, 0.32f, 1.0f };
 
 #define SHOW_IMGUI_DEMO_WINDOW
 #ifdef SHOW_IMGUI_DEMO_WINDOW

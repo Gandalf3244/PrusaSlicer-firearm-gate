@@ -1350,7 +1350,7 @@ void ImGuiWrapper::init_style()
     style.FrameRounding = 4.0f;
     style.WindowBorderSize = 0.0f;
     set_color(ImGuiCol_WindowBg,        ImGuiPureWrap::COL_WINDOW_BACKGROUND);
-    set_color(ImGuiCol_PopupBg,         ImVec4(0.09f, 0.09f, 0.09f, 0.55f));
+    set_color(ImGuiCol_PopupBg,         ImVec4(0.12f, 0.12f, 0.12f, 0.70f));
     set_color(ImGuiCol_TitleBgActive,   ImGuiPureWrap::COL_ORANGE_DARK);
 
     // Generics
