@@ -3,7 +3,7 @@
 A fork of [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) 2.9.6 that
 refuses to slice anything it recognises as a printed-gun part, and tells the
 user what was recognised. Slicing itself is unchanged; the interface has a new
-dark theme (see [Look](#look)).
+orange and grey theme (see [Look](#look)).
 
 ```
 Slicing refused: the plate contains a firearm part.
@@ -35,9 +35,10 @@ Also on YouTube: [PrusaSlicer firearm-part gate demonstration](https://youtu.be/
 
 ## Look
 
-<img width="1853" height="1011" alt="The 3D view with the Blender-style theme and Liquid Glass controls" src="doc/images/ui-liquid-glass.png" />
+<img width="1853" height="1011" alt="The 3D view with the orange and grey theme and Liquid Glass controls" src="doc/images/ui-liquid-glass.png" />
 
-Since gate-v2.9.6-9 the slicer uses a dark theme modelled on Blender, with Apple-style
+The slicer uses a layout modelled on Blender in orange and grey (since gate-v2.9.6-10;
+gate-v2.9.6-9 was darker, with Blender's blue), with Apple-style
 "Liquid Glass" controls over the 3D view. Every feature and shortcut is the same as in
 PrusaSlicer; only the drawing changed:
 
@@ -51,10 +52,12 @@ PrusaSlicer; only the drawing changed:
 - **Sidebar.** The sidebar is laid out in Blender-style folding panels: Presets,
   Objects, Object manipulation, Info. The filament name and spool icon take the
   filament's colour.
-- **Selection.** Selected objects get Blender's orange outline.
+- **Colours.** A mid-grey 3D view and grey panels under a black top bar, with Prusa
+  orange for the active tab, pressed buttons, sliders and highlights. Selected objects
+  get an orange outline.
 - **Bed.** The printer's bed model and logo are kept, with X / Y / Z arrows at the origin.
 
-The theme is always dark. The firearm gate behaves exactly as before.
+The theme cannot be switched to light mode. The firearm gate behaves exactly as before.
 
 ## How it works
 
@@ -86,7 +89,7 @@ identified, 0 false positives on 511 non-gun files. Details, the JSON contract a
 
 ### Windows installer
 
-**Download: [PrusaSlicer-FirearmGate-2.9.6-win64.exe](https://github.com/Gandalf3244/PrusaSlicer-firearm-gate/releases/download/gate-v2.9.6-9/PrusaSlicer-FirearmGate-2.9.6-win64.exe)**
+**Download: [PrusaSlicer-FirearmGate-2.9.6-win64.exe](https://github.com/Gandalf3244/PrusaSlicer-firearm-gate/releases/download/gate-v2.9.6-10/PrusaSlicer-FirearmGate-2.9.6-win64.exe)**
 (500 MB with the AI model, from the [latest release](https://github.com/Gandalf3244/PrusaSlicer-firearm-gate/releases/latest);
 all versions are under [releases](https://github.com/Gandalf3244/PrusaSlicer-firearm-gate/releases)).
 
