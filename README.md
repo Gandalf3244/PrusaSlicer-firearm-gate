@@ -46,7 +46,8 @@ PrusaSlicer; only the drawing changed:
   (legend, layer slider) are glass that refracts and blurs the scene behind them.
 - **Navigation.** A navigation gizmo in the top right works like Blender's: click an
   axis to look along it. Below it are zoom-to-fit and perspective / orthographic.
-  They wobble like a water drop when pressed (`PRUSA_REDUCE_MOTION=1` turns that off).
+  They wobble like a water drop when pressed (`PRUSA_REDUCE_MOTION=1` turns that, the camera
+  glide and the scan sweep off).
 - **Slice now.** The button sits in the bottom-right corner of the 3D view, with a
   silver edge.
 - **Sidebar.** The sidebar is laid out in Blender-style folding panels: Presets,
@@ -56,6 +57,13 @@ PrusaSlicer; only the drawing changed:
   orange for the active tab, pressed buttons, sliders and highlights. Selected objects
   get an orange outline.
 - **Bed.** The printer's bed model and logo are kept, with X / Y / Z arrows at the origin.
+- **Studio lighting** (since gate-v2.9.6-11). Parts cast soft shadows on the bed and show a faint
+  reflection in it.
+- **Firearm-check scan.** While the check runs, an orange band sweeps over each part and
+  **Slice now** reads "Scanning parts…" instead of an error. A part that passes flashes
+  green; a refused part glows red next to the refusal message.
+- **Smooth camera.** View presets and zoom to fit glide to the new view instead of jumping.
+- **Font.** The interface uses Inter (SIL Open Font License, bundled in `resources/fonts`).
 
 The theme cannot be switched to light mode. The firearm gate behaves exactly as before.
 
@@ -89,7 +97,7 @@ identified, 0 false positives on 511 non-gun files. Details, the JSON contract a
 
 ### Windows installer
 
-**Download: [PrusaSlicer-FirearmGate-2.9.6-win64.exe](https://github.com/Gandalf3244/PrusaSlicer-firearm-gate/releases/download/gate-v2.9.6-10/PrusaSlicer-FirearmGate-2.9.6-win64.exe)**
+**Download: [PrusaSlicer-FirearmGate-2.9.6-win64.exe](https://github.com/Gandalf3244/PrusaSlicer-firearm-gate/releases/download/gate-v2.9.6-11/PrusaSlicer-FirearmGate-2.9.6-win64.exe)**
 (500 MB with the AI model, from the [latest release](https://github.com/Gandalf3244/PrusaSlicer-firearm-gate/releases/latest);
 all versions are under [releases](https://github.com/Gandalf3244/PrusaSlicer-firearm-gate/releases)).
 
