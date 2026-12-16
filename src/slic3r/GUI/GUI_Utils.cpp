@@ -23,6 +23,13 @@
 #include <wx/font.h>
 #include <wx/fontutil.h>
 
+#include <boost/nowide/convert.hpp>
+#include "libslic3r/Utils.hpp"
+
+#ifdef __linux__
+#include <fontconfig/fontconfig.h>
+#endif
+
 #include "libslic3r/Config.hpp"
 
 namespace Slic3r {
@@ -133,8 +140,41 @@ int get_dpi_for_window(const wxWindow *window)
 #endif
 }
 
+static bool s_theme_font_available = false;
+
+void register_theme_fonts()
+{
+    const std::string dir = Slic3r::resources_dir() + "/fonts/";
+    bool ok = true;
+    for (const char* file : { "Inter-Regular.ttf", "Inter-Bold.ttf" }) {
+        const std::string path = dir + file;
+#ifdef _WIN32
+        ok = ok && ::AddFontResourceExW(boost::nowide::widen(path).c_str(), FR_PRIVATE, nullptr) > 0;
+#elif defined(__linux__)
+        ok = ok && ::FcConfigAppFontAddFile(::FcConfigGetCurrent(), reinterpret_cast<const FcChar8*>(path.c_str())) == FcTrue;
+#else
+        ok = false;   // macOS keeps its system font
+#endif
+    }
+    s_theme_font_available = ok;
+}
+
+bool theme_font_available() { return s_theme_font_available; }
+
+wxFont themed_font(const wxFont& font)
+{
+    if (!s_theme_font_available || !font.IsOk())
+        return font;
+    wxFont out(font);
+    out.SetFaceName("Inter");
+    // Inter runs larger than Segoe UI / Ubuntu at the same size: keep the layouts' text widths
+    out.SetFractionalPointSize(font.GetFractionalPointSize() * 0.94);
+    return out;
+}
+
 wxFont get_default_font_for_dpi(const wxWindow *window, int dpi)
 {
+    return themed_font([window, dpi]() -> wxFont {
 #ifdef _WIN32
     // First try to load the font with the Windows 10 specific way.
     struct SystemParametersInfoForDpi_t { typedef BOOL (WINAPI *FN)(UINT uiAction, UINT uiParam, PVOID pvParam, UINT fWinIni, UINT dpi); };
@@ -155,6 +195,7 @@ wxFont get_default_font_for_dpi(const wxWindow *window, int dpi)
     }
 #endif
     return wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    }());
 }
 
 bool check_dark_mode() {

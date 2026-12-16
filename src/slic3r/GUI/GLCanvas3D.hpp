@@ -803,6 +803,8 @@ public:
     void zoom_to_selection();
     void zoom_to_gcode();
     void select_view(const std::string& direction);
+    // Applies a camera change (view preset, zoom to fit) as a short glide from the current view.
+    void animate_camera(const std::function<void()>& change);
 
     PrinterTechnology current_printer_technology() const;
 
@@ -1017,6 +1019,28 @@ private:
     std::unique_ptr<GlassControls> m_glass_controls;
     ScreenTexture m_mask_tex;
     void _render_selection_outline();
+    // Studio lighting: soft shadows of the parts on the bed and a faint reflection in it.
+    // The prepass (before the frame is cleared) draws the shadow mask and the mirrored parts into
+    // textures; after the bed is drawn, _render_studio_bed() lays both onto it.
+    ScreenTexture m_studio_shadow_tex;
+    ScreenTexture m_studio_reflection_tex;
+    GLModel       m_studio_bed_quad;
+    BoundingBoxf  m_studio_box;              // world xy of the shadow mask
+    size_t        m_studio_shadow_key{ 0 };  // the parts and beds the mask was drawn for
+    size_t        m_studio_quad_key{ 0 };
+    bool          m_studio_ready{ false };
+    void _render_studio_prepass();
+    void _render_studio_bed();
+    // Firearm-check scan: a glowing band sweeps up each part while it is checked; a part that passes
+    // flashes green, a refused one keeps a red glow.
+    struct ScanState { int state{ -1 }; std::chrono::steady_clock::time_point since; };
+    std::unordered_map<size_t, ScanState> m_scan_states;   // by ModelObject id
+    bool m_scan_active{ false };
+    void _render_firearm_scan();
+public:
+    // true while a part on the plate is being checked for firearm features
+    bool firearm_scan_active() const { return m_scan_active; }
+private:
     // Debug aid: PRUSA_UI_SNAPSHOT_DIR=<dir>; create <dir>/request to get <dir>/canvas.png
     // (this 3D view) and, on GTK, <dir>/window.png (the main window) of the next frame.
     void debug_snapshot();

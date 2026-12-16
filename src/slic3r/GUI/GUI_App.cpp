@@ -1342,6 +1342,8 @@ bool GUI_App::on_init_inner()
 
     // Set initialization of image handlers before any UI actions - See GH issue #7469
     wxInitAllImageHandlers();
+    // the theme font (Inter) must be known to the OS before the first window or font is made
+    register_theme_fonts();
 
     // Set our own gui log as an active target
     m_log_gui = new LogGui();
@@ -1974,9 +1976,9 @@ int GUI_App::get_max_font_pt_size()
 
 void GUI_App::init_fonts()
 {
-    m_small_font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
-    m_bold_font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT).Bold();
-    m_normal_font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    m_small_font = themed_font(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT));
+    m_bold_font = themed_font(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT)).Bold();
+    m_normal_font = themed_font(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT));
 
 #ifdef __WXMAC__
     m_small_font.SetPointSize(11);

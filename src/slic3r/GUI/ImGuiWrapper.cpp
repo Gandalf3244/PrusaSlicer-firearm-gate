@@ -1199,7 +1199,15 @@ void ImGuiWrapper::init_font(bool compress)
 
     //FIXME replace with io.Fonts->AddFontFromMemoryTTF(buf_decompressed_data, (int)buf_decompressed_size, m_font_size, nullptr, ranges.Data);
     //https://github.com/ocornut/imgui/issues/220
-    ImFont* font = io.Fonts->AddFontFromFileTTF((Slic3r::resources_dir() + "/fonts/" + "NotoSans-Regular.ttf").c_str(), m_font_size, nullptr, ranges.Data);
+    // Theme font: Inter first; Noto Sans fills in the characters Inter does not have
+    ImFont* font = io.Fonts->AddFontFromFileTTF((Slic3r::resources_dir() + "/fonts/" + "Inter-Regular.ttf").c_str(), m_font_size, nullptr, ranges.Data);
+    {
+        ImFontConfig config;
+        config.MergeMode = font != nullptr;
+        ImFont* noto = io.Fonts->AddFontFromFileTTF((Slic3r::resources_dir() + "/fonts/" + "NotoSans-Regular.ttf").c_str(), m_font_size, &config, ranges.Data);
+        if (font == nullptr)
+            font = noto;
+    }
     if (s_font_cjk) {
         ImFontConfig config;
         config.MergeMode = true;

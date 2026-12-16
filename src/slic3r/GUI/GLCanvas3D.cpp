@@ -73,8 +73,10 @@
 #include <gtk/gtk.h>
 #endif // __WXGTK__
 #include <boost/filesystem.hpp>
+#include <boost/container_hash/hash.hpp>
 #include "MainFrame.hpp"
 #include "LiquidGlass.hpp"
+#include "libslic3r/FirearmGate.hpp"
 #include "GlassControls.hpp"
 #include "Sidebar.hpp"
 
@@ -113,6 +115,42 @@ static constexpr const float TRACKBALLSIZE = 0.8f;
 static constexpr float GLASS_MARGIN = 10.0f;
 static constexpr float GLASS_GAP    = 8.0f;
 static float glass_scale() { return 0.1f * float(Slic3r::GUI::wxGetApp().em_unit()); }
+
+// Smooth camera: a view change glides from the old pose to the new one with an ease-out. Shared by the
+// 3D and preview canvases, which share the camera; whichever one renders steps it.
+namespace {
+struct CameraTween
+{
+    Slic3r::GUI::Camera::Pose from, to;
+    std::chrono::steady_clock::time_point start;
+    bool active{ false };
+    bool suppressed{ false };   // set while the app itself re-frames the bed (start-up), no glide then
+};
+CameraTween s_camera_tween;
+constexpr float CAMERA_TWEEN_SECONDS = 0.42f;
+
+// Moves the camera along the glide; returns true while it is still under way.
+bool step_camera_tween(Slic3r::GUI::Camera& camera)
+{
+    CameraTween& tw = s_camera_tween;
+    if (!tw.active)
+        return false;
+    const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - tw.start).count() / CAMERA_TWEEN_SECONDS;
+    if (t >= 1.0f) {
+        camera.set_pose(tw.to);
+        tw.active = false;
+        return false;
+    }
+    const double e = 1.0 - std::pow(1.0 - double(t), 3.0);   // ease-out cubic
+    Slic3r::GUI::Camera::Pose p;
+    p.rotation = tw.from.rotation.slerp(e, tw.to.rotation);
+    p.target   = tw.from.target + e * (tw.to.target - tw.from.target);
+    p.distance = tw.from.distance + e * (tw.to.distance - tw.from.distance);
+    p.zoom     = std::exp(std::log(tw.from.zoom) + e * (std::log(tw.to.zoom) - std::log(tw.from.zoom)));
+    camera.set_pose(p);
+    return true;
+}
+} // namespace
 
 // Orange / grey theme: flat #6b6b6b viewport (the dark bed stands out on it); muted red when something is outside the bed.
 static const Slic3r::ColorRGBA DEFAULT_BG_DARK_COLOR  = { 0.42f, 0.42f, 0.42f, 1.0f };
@@ -1748,32 +1786,57 @@ void GLCanvas3D::zoom_to_bed()
     box.min.z() = 0.0;
     box.max.z() = 0.0;
 
-    _zoom_to_box(box);
+    animate_camera([this, box]() { _zoom_to_box(box); });
 }
 
 void GLCanvas3D::zoom_to_volumes()
 {
-    m_apply_zoom_to_volumes_filter = true;
-    _zoom_to_box(volumes_bounding_box());
-    m_apply_zoom_to_volumes_filter = false;
+    animate_camera([this]() {
+        m_apply_zoom_to_volumes_filter = true;
+        _zoom_to_box(volumes_bounding_box());
+        m_apply_zoom_to_volumes_filter = false;
+    });
 }
 
 void GLCanvas3D::zoom_to_selection()
 {
     if (!m_selection.is_empty())
-        _zoom_to_box(m_selection.get_bounding_box());
+        animate_camera([this]() { _zoom_to_box(m_selection.get_bounding_box()); });
 }
 
 void GLCanvas3D::zoom_to_gcode()
 {
-    _zoom_to_box(m_gcode_viewer.get_paths_bounding_box(), 1.05);
+    animate_camera([this]() { _zoom_to_box(m_gcode_viewer.get_paths_bounding_box(), 1.05); });
 }
 
 void GLCanvas3D::select_view(const std::string& direction)
 {
-    wxGetApp().plater()->get_camera().select_view(direction);
+    animate_camera([direction]() { wxGetApp().plater()->get_camera().select_view(direction); });
     if (m_canvas != nullptr)
         m_canvas->Refresh();
+}
+
+void GLCanvas3D::animate_camera(const std::function<void()>& change)
+{
+    Camera& camera = wxGetApp().plater()->get_camera();
+    // a glide under way continues from where it is now
+    const Camera::Pose from = camera.get_pose();
+    change();
+    const Camera::Pose to = camera.get_pose();
+    const bool moved = from.rotation.angularDistance(to.rotation) > 1e-4 || (from.target - to.target).norm() > 1e-3 ||
+                       std::abs(std::log(from.zoom / to.zoom)) > 1e-4 || std::abs(from.distance - to.distance) > 1e-3;
+    if (!moved || s_camera_tween.suppressed || LiquidGlass::reduce_motion() || !m_initialized || !_is_shown_on_screen()) {
+        if (moved)
+            s_camera_tween.active = false;
+        return;
+    }
+    camera.set_pose(from);
+    s_camera_tween.from = from;
+    s_camera_tween.to = to;
+    s_camera_tween.start = std::chrono::steady_clock::now();
+    s_camera_tween.active = true;
+    m_dirty = true;
+    schedule_extra_frame(0);
 }
 
 void GLCanvas3D::update_volumes_colors_by_extruder()
@@ -2132,11 +2195,15 @@ void GLCanvas3D::render()
     camera.apply_viewport();
 
     if (camera.requires_zoom_to_bed) {
+        s_camera_tween.suppressed = true;   // the start-up framing does not glide
         zoom_to_bed();
+        s_camera_tween.suppressed = false;
         _resize((unsigned int)cnv_size.get_width(), (unsigned int)cnv_size.get_height());
         camera.requires_zoom_to_bed = false;
     }
 
+    if (step_camera_tween(camera))
+        schedule_extra_frame(16);
     camera.apply_projection(_max_bounding_box(true));
 
     const int curr_active_bed_id = s_multiple_beds.get_active_bed();
@@ -2172,16 +2239,20 @@ void GLCanvas3D::render()
     const bool is_looking_downward = camera.is_looking_downward();
 
     // draw scene
+    _render_studio_prepass();
     glsafe(::glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
     _render_background();
 
     if (! s_multiple_beds.is_autoslicing()) {
         _render_objects(GLVolumeCollection::ERenderType::Opaque);
+        _render_firearm_scan();
         _render_sla_slices();
         _render_selection();
         _render_bed_axes();
-        if (is_looking_downward)
+        if (is_looking_downward) {
             _render_bed(camera.get_view_matrix(), camera.get_projection_matrix(), false);
+            _render_studio_bed();
+        }
         if (!m_main_toolbar.is_enabled() && current_printer_technology() != ptSLA)
             _render_gcode();
         _render_objects(GLVolumeCollection::ERenderType::Transparent);
@@ -3563,6 +3634,7 @@ void GLCanvas3D::on_key(wxKeyEvent& evt)
 
 void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
 {
+    s_camera_tween.active = false;   // the user takes the camera: stop a glide where it is
 #ifdef WIN32
     // Try to filter out spurious mouse wheel events comming from 3D mouse.
     if (wxGetApp().plater()->get_mouse3d_controller().process_mouse_wheel())
@@ -3740,6 +3812,8 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
 {
     if (!m_initialized || !_set_current())
         return;
+    if (evt.Dragging())
+        s_camera_tween.active = false;   // the user takes the camera: stop a glide where it is
 
 #if ENABLE_RETINA_GL
     const float scale = m_retina_helper->get_scale_factor();
@@ -6113,6 +6187,327 @@ void GLCanvas3D::ScreenTexture::copy_from_backbuffer(int width, int height)
     glsafe(::glBindTexture(GL_TEXTURE_2D, 0));
 }
 
+namespace {
+// Studio lighting settings (mm, fractions)
+constexpr float STUDIO_SHADOW_FALLOFF       = 60.0f;   // a part this high casts ~37 % of a contact shadow
+constexpr float STUDIO_REFLECTION_FALLOFF   = 18.0f;
+constexpr float STUDIO_SHADOW_STRENGTH      = 0.85f;
+constexpr float STUDIO_REFLECTION_STRENGTH  = 0.22f;
+constexpr int   STUDIO_SHADOW_SIZE          = 512;     // px of the shadow mask
+}
+
+void GLCanvas3D::_render_studio_prepass()
+{
+    m_studio_ready = false;
+    if (!wxGetApp().is_editor() || !m_main_toolbar.is_enabled() || m_volumes.empty() || s_multiple_beds.is_autoslicing())
+        return;
+    Camera& camera = wxGetApp().plater()->get_camera();
+    if (!camera.is_looking_downward() || m_bed.build_volume().type() != BuildVolume::Type::Rectangle)
+        return;
+    GLShaderProgram* shader = wxGetApp().get_shader("studio_volume");
+    if (shader == nullptr || wxGetApp().get_shader("studio_bed") == nullptr)
+        return;
+    const Size& cnv_size = get_canvas_size();
+    const int w = cnv_size.get_width(), h = cnv_size.get_height();
+    if (w < 64 || h < 64)
+        return;
+
+    std::vector<GLVolume*> parts;
+    size_t key = 0;
+    for (GLVolume* v : m_volumes.volumes)
+        if (v != nullptr && v->is_active && !v->is_modifier && !v->is_wipe_tower()) {
+            parts.push_back(v);
+            boost::hash_combine(key, v);
+            const Transform3d& m = v->world_matrix();
+            for (int i = 0; i < 16; ++i)
+                boost::hash_combine(key, m.data()[i]);
+        }
+    if (parts.empty())
+        return;
+
+    // the mask covers the printable area of every bed (a little more: the plate runs past it)
+    BoundingBoxf box;
+    for (int i = 0; i < s_multiple_beds.get_number_of_beds(); ++i) {
+        BoundingBoxf b = m_bed.build_volume().bounding_volume2d();
+        const Vec3d t = s_multiple_beds.get_bed_translation(i);
+        b.translate(t.x(), t.y());
+        box.merge(b);
+    }
+    box.offset(3.0);
+    for (double c : { box.min.x(), box.min.y(), box.max.x(), box.max.y() })
+        boost::hash_combine(key, c);
+
+    GLfloat clear[4];
+    glsafe(::glGetFloatv(GL_COLOR_CLEAR_VALUE, clear));
+    const GLboolean cull = ::glIsEnabled(GL_CULL_FACE);
+    glsafe(::glDisable(GL_CULL_FACE));
+    glsafe(::glClearColor(0.0f, 0.0f, 0.0f, 1.0f));
+
+    shader->start_using();
+
+    // 1. shadow mask (only when a part or the bed changed): top-down, the brightest (= nearest the bed) wins
+    const int s = std::min({ STUDIO_SHADOW_SIZE, w, h });
+    if (key != m_studio_shadow_key || m_studio_shadow_tex.w != s) {
+        glsafe(::glViewport(0, 0, s, s));
+        glsafe(::glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
+        glsafe(::glDisable(GL_DEPTH_TEST));
+        glsafe(::glEnable(GL_BLEND));
+        glsafe(::glBlendEquation(GL_MAX));
+        glsafe(::glBlendFunc(GL_ONE, GL_ONE));
+        Transform3d ortho = Transform3d::Identity();
+        const Vec2d size = box.size();
+        ortho(0, 0) = 2.0 / size.x();  ortho(0, 3) = -(box.max.x() + box.min.x()) / size.x();
+        ortho(1, 1) = 2.0 / size.y();  ortho(1, 3) = -(box.max.y() + box.min.y()) / size.y();
+        shader->set_uniform("mode", 0);
+        shader->set_uniform("projection_matrix", ortho);
+        shader->set_uniform("view_model_matrix", Transform3d::Identity());
+        shader->set_uniform("shadow_lean", Vec2f(0.20f, -0.30f));   // the key light is behind, to the left: shadows fall towards the viewer
+        shader->set_uniform("falloff", STUDIO_SHADOW_FALLOFF);
+        for (GLVolume* v : parts) {
+            shader->set_uniform("world_matrix", v->world_matrix());
+            v->render();
+        }
+        glsafe(::glBlendEquation(GL_FUNC_ADD));
+        m_studio_shadow_tex.copy_from_backbuffer(s, s);
+        m_studio_shadow_key = key;
+        m_studio_box = box;
+    }
+
+    // 2. reflection: the parts mirrored under the bed, at half size (a soft, glossy reflection)
+    const int rw = std::max(1, w / 2), rh = std::max(1, h / 2);
+    glsafe(::glViewport(0, 0, rw, rh));
+    glsafe(::glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
+    glsafe(::glEnable(GL_DEPTH_TEST));
+    glsafe(::glDepthFunc(GL_LESS));
+    glsafe(::glDepthMask(GL_TRUE));
+    glsafe(::glDisable(GL_BLEND));
+    // the mirrored parts lie below the bed: widen the depth range to them, then put it back
+    BoundingBoxf3 scene = _max_bounding_box(true);
+    BoundingBoxf3 mirrored = scene;
+    mirrored.min.z() = std::min(scene.min.z(), -scene.max.z());
+    camera.apply_projection(mirrored);
+    Transform3d mirror = Transform3d::Identity();
+    mirror(2, 2) = -1.0;
+    shader->set_uniform("mode", 1);
+    shader->set_uniform("projection_matrix", camera.get_projection_matrix());
+    shader->set_uniform("falloff", STUDIO_REFLECTION_FALLOFF);
+    for (GLVolume* v : parts) {
+        shader->set_uniform("world_matrix", v->world_matrix());
+        shader->set_uniform("view_model_matrix", camera.get_view_matrix() * mirror * v->world_matrix());
+        v->render();
+    }
+    m_studio_reflection_tex.copy_from_backbuffer(rw, rh);
+    camera.apply_projection(scene);
+
+    shader->stop_using();
+    camera.apply_viewport();
+    glsafe(::glClearColor(clear[0], clear[1], clear[2], clear[3]));
+    if (cull)
+        glsafe(::glEnable(GL_CULL_FACE));
+    glsafe(::glEnable(GL_BLEND));
+    glsafe(::glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+    m_studio_ready = true;
+}
+
+void GLCanvas3D::_render_studio_bed()
+{
+    if (!m_studio_ready)
+        return;
+    GLShaderProgram* shader = wxGetApp().get_shader("studio_bed");
+    if (shader == nullptr)
+        return;
+
+    // one quad per bed, a hair above it
+    size_t key = 0;
+    for (int i = 0; i < s_multiple_beds.get_number_of_beds(); ++i) {
+        const Vec3d t = s_multiple_beds.get_bed_translation(i);
+        boost::hash_combine(key, t.x());
+        boost::hash_combine(key, t.y());
+    }
+    const BoundingBoxf printable = m_bed.build_volume().bounding_volume2d();
+    for (double c : { printable.min.x(), printable.min.y(), printable.max.x(), printable.max.y() })
+        boost::hash_combine(key, c);
+    if (key != m_studio_quad_key || !m_studio_bed_quad.is_initialized()) {
+        m_studio_bed_quad.reset();
+        GLModel::Geometry g;
+        g.format = { GLModel::Geometry::EPrimitiveType::Triangles, GLModel::Geometry::EVertexLayout::P3 };
+        for (int i = 0; i < s_multiple_beds.get_number_of_beds(); ++i) {
+            BoundingBoxf b = printable;
+            b.offset(3.0);
+            const Vec3d t = s_multiple_beds.get_bed_translation(i);
+            b.translate(t.x(), t.y());
+            const unsigned int base = g.vertices_count();
+            const float z = 0.03f;
+            g.add_vertex(Vec3f(float(b.min.x()), float(b.min.y()), z));
+            g.add_vertex(Vec3f(float(b.max.x()), float(b.min.y()), z));
+            g.add_vertex(Vec3f(float(b.max.x()), float(b.max.y()), z));
+            g.add_vertex(Vec3f(float(b.min.x()), float(b.max.y()), z));
+            g.add_triangle(base, base + 1, base + 2);
+            g.add_triangle(base + 2, base + 3, base);
+        }
+        m_studio_bed_quad.init_from(std::move(g));
+        m_studio_quad_key = key;
+    }
+
+    const Camera& camera = wxGetApp().plater()->get_camera();
+    const Size& cnv_size = get_canvas_size();
+    glsafe(::glEnable(GL_DEPTH_TEST));
+    glsafe(::glDepthMask(GL_FALSE));
+    glsafe(::glEnable(GL_BLEND));
+    glsafe(::glBlendFunc(GL_ONE, GL_SRC_ALPHA));   // bed * (1 - shadow) + reflection
+    glsafe(::glActiveTexture(GL_TEXTURE1));
+    glsafe(::glBindTexture(GL_TEXTURE_2D, m_studio_reflection_tex.id));
+    glsafe(::glActiveTexture(GL_TEXTURE0));
+    glsafe(::glBindTexture(GL_TEXTURE_2D, m_studio_shadow_tex.id));
+
+    shader->start_using();
+    shader->set_uniform("view_model_matrix", camera.get_view_matrix());
+    shader->set_uniform("projection_matrix", camera.get_projection_matrix());
+    shader->set_uniform("shadow_tex", 0);
+    shader->set_uniform("reflection_tex", 1);
+    const Vec2d size = m_studio_box.size();
+    shader->set_uniform("shadow_box", std::array<float, 4>{ float(m_studio_box.min.x()), float(m_studio_box.min.y()), float(1.0 / size.x()), float(1.0 / size.y()) });
+    // blur taps ~2.6 mm apart: a soft penumbra of ~1.5 cm
+    shader->set_uniform("shadow_step", Vec2f(float(2.6 / size.x()), float(2.6 / size.y())));
+    shader->set_uniform("viewport", Vec2f(float(cnv_size.get_width()), float(cnv_size.get_height())));
+    shader->set_uniform("shadow_strength", STUDIO_SHADOW_STRENGTH);
+    shader->set_uniform("reflection_strength", STUDIO_REFLECTION_STRENGTH);
+    m_studio_bed_quad.render();
+    shader->stop_using();
+
+    glsafe(::glActiveTexture(GL_TEXTURE1));
+    glsafe(::glBindTexture(GL_TEXTURE_2D, 0));
+    glsafe(::glActiveTexture(GL_TEXTURE0));
+    glsafe(::glBindTexture(GL_TEXTURE_2D, 0));
+    glsafe(::glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+    glsafe(::glDepthMask(GL_TRUE));
+}
+
+void GLCanvas3D::_render_firearm_scan()
+{
+    m_scan_active = false;
+    if (!wxGetApp().is_editor() || !m_main_toolbar.is_enabled() || m_model == nullptr || m_volumes.empty())
+        return;
+    GLShaderProgram* shader = wxGetApp().get_shader("firearm_scan");
+    if (shader == nullptr)
+        return;
+
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point now = Clock::now();
+    const auto gate = firearm_gate_object_states();
+    // the state of each object on the plate, and when it last changed
+    std::unordered_map<size_t, ScanState> seen;
+    for (const ModelObject* o : m_model->objects) {
+        auto it = gate.find(o->id().id);
+        if (it == gate.end())
+            continue;
+        ScanState st = { int(it->second), now };
+        if (auto old = m_scan_states.find(o->id().id); old != m_scan_states.end() && old->second.state == st.state)
+            st.since = old->second.since;
+        seen.emplace(o->id().id, st);
+    }
+    m_scan_states = std::move(seen);
+
+    constexpr float PASS_FLASH = 1.4f;   // s
+    const bool reduce = LiquidGlass::reduce_motion();
+    bool animating = false;
+    const Camera& camera = wxGetApp().plater()->get_camera();
+
+    glsafe(::glEnable(GL_DEPTH_TEST));
+    glsafe(::glDepthFunc(GL_LEQUAL));
+    glsafe(::glDepthMask(GL_FALSE));
+    glsafe(::glEnable(GL_BLEND));
+    glsafe(::glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA));   // light added on the parts, which may be dimmed first (cover)
+    shader->start_using();
+    shader->set_uniform("projection_matrix", camera.get_projection_matrix());
+    for (int obj_idx = 0; obj_idx < int(m_model->objects.size()); ++obj_idx) {
+        const ModelObject* object = m_model->objects[obj_idx];
+        auto it = m_scan_states.find(object->id().id);
+        if (it == m_scan_states.end())
+            continue;
+        const auto state = FirearmCheckState(it->second.state);
+        const float age = std::chrono::duration<float>(now - it->second.since).count();
+        if (state == FirearmCheckState::Passed && age > PASS_FLASH)
+            continue;
+
+        // the object's volumes on the plate and its height range
+        std::vector<GLVolume*> vols;
+        BoundingBoxf3 box;
+        for (GLVolume* v : m_volumes.volumes)
+            if (v != nullptr && v->is_active && !v->is_modifier && v->object_idx() == obj_idx && v->volume_idx() >= 0) {
+                vols.push_back(v);
+                box.merge(v->transformed_convex_hull_bounding_box());
+            }
+        if (vols.empty() || !box.defined)
+            continue;
+
+        ColorRGBA color;
+        float band = 0.0f, tint = 0.0f, rim = 0.0f, scan_z = 0.0f, cover = 0.0f;
+        const float height = float(std::max(1.0, box.size().z()));
+        const float band_width = std::clamp(0.08f * height, 1.5f, 6.0f);
+        switch (state) {
+        case FirearmCheckState::Checking: {
+            m_scan_active = true;
+            color = { 1.0f, 0.55f, 0.20f, 1.0f };   // the theme orange, brighter
+            const float period = std::clamp(0.9f + 0.02f * height, 1.1f, 2.4f);
+            float phase = reduce ? 0.5f : std::fmod(age / period, 2.0f);
+            if (phase > 1.0f)
+                phase = 2.0f - phase;   // up, then down
+            phase = phase * phase * (3.0f - 2.0f * phase);
+            scan_z = float(box.min.z()) - band_width + phase * (height + 2.0f * band_width);
+            band = 0.85f;
+            tint = 0.0f;
+            rim = 0.22f;
+            animating = true;
+            break;
+        }
+        case FirearmCheckState::Passed: {
+            const float t = 1.0f - age / PASS_FLASH;
+            color = { 0.20f, 0.95f, 0.40f, 1.0f };
+            cover = 0.45f * t * t;
+            tint = 0.32f * t * t;
+            rim = 0.70f * t;
+            scan_z = -1e6f;
+            animating = true;
+            break;
+        }
+        case FirearmCheckState::Blocked:
+        case FirearmCheckState::Failed: {
+            const bool blocked = state == FirearmCheckState::Blocked;
+            color = blocked ? ColorRGBA{ 1.0f, 0.18f, 0.12f, 1.0f } : ColorRGBA{ 1.0f, 0.70f, 0.15f, 1.0f };
+            const float pulse = reduce ? 0.5f : 0.5f + 0.5f * std::sin(age * 3.0f);
+            cover = 0.50f + 0.06f * pulse;
+            tint = 0.30f + 0.08f * pulse;
+            rim = 0.45f + 0.25f * pulse;
+            scan_z = -1e6f;
+            animating = !reduce;
+            break;
+        }
+        }
+        shader->set_uniform("glow_color", color);
+        shader->set_uniform("scan_z", scan_z);
+        shader->set_uniform("band_width", band_width);
+        shader->set_uniform("band_strength", band);
+        shader->set_uniform("tint", tint);
+        shader->set_uniform("rim_strength", rim);
+        shader->set_uniform("cover", cover);
+        for (GLVolume* v : vols) {
+            const Transform3d view_model = camera.get_view_matrix() * v->world_matrix();
+            shader->set_uniform("view_model_matrix", view_model);
+            shader->set_uniform("world_matrix", v->world_matrix());
+            const Matrix3d view_normal = view_model.matrix().block(0, 0, 3, 3).inverse().transpose();
+            shader->set_uniform("view_normal_matrix", view_normal);
+            v->render();
+        }
+    }
+    shader->stop_using();
+    glsafe(::glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+    glsafe(::glDepthMask(GL_TRUE));
+    glsafe(::glDepthFunc(GL_LESS));
+    if (animating)
+        schedule_extra_frame(16);
+}
+
 void GLCanvas3D::_render_selection_outline()
 {
     if (!wxGetApp().is_editor() || !m_main_toolbar.is_enabled())
@@ -6233,10 +6628,20 @@ void GLCanvas3D::debug_snapshot()
     for (const char* view : { "iso", "top", "front" })
         if (command((std::string("view_") + view).c_str()))
             wxGetApp().CallAfter([view]() { wxGetApp().plater()->select_view(view); });
+    // "burst": the 3D view of each of the next 24 frames as burst_NN.png (to check animations)
+    static int burst_left = 0, burst_index = 0;
+    const boost::filesystem::path burst = boost::filesystem::path(dir) / "burst";
+    if (boost::filesystem::exists(burst, ec)) {
+        boost::filesystem::remove(burst, ec);
+        burst_left = 24;
+        burst_index = 0;
+    }
     const boost::filesystem::path request = boost::filesystem::path(dir) / "request";
-    if (!boost::filesystem::exists(request, ec))
+    const bool burst_frame = burst_left > 0;
+    if (!burst_frame && !boost::filesystem::exists(request, ec))
         return;
-    boost::filesystem::remove(request, ec);
+    if (!burst_frame)
+        boost::filesystem::remove(request, ec);
 
     const Size& cnv_size = get_canvas_size();
     const int w = cnv_size.get_width(), h = cnv_size.get_height();
@@ -6249,6 +6654,14 @@ void GLCanvas3D::debug_snapshot()
     for (int y = 0; y < h; ++y)
         memcpy(rgb + size_t(y) * w * 3, px.data() + size_t(h - 1 - y) * w * 3, size_t(w) * 3);
     wxImage img(w, h, rgb);
+    if (burst_frame) {
+        char name[32];
+        snprintf(name, sizeof(name), "burst_%02d.bmp", burst_index++);
+        img.SaveFile(wxString::FromUTF8((boost::filesystem::path(dir) / name).string()), wxBITMAP_TYPE_BMP);
+        --burst_left;
+        request_extra_frame();
+        return;
+    }
     img.SaveFile(wxString::FromUTF8((boost::filesystem::path(dir) / "canvas.png").string()), wxBITMAP_TYPE_PNG);
 
 #ifdef __WXGTK__

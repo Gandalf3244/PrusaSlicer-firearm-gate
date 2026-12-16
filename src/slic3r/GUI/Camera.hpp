@@ -83,6 +83,11 @@ public:
 
     void select_view(const std::string& direction);
 
+    // The whole camera state, for animated view changes (GLCanvas3D glides between two poses).
+    struct Pose { Eigen::Quaterniond rotation; Vec3d target; double distance; double zoom; };
+    Pose get_pose() const { return { m_view_rotation, m_target, m_distance, m_zoom }; }
+    void set_pose(const Pose& pose);
+
     const std::array<int, 4>& get_viewport() const { return m_viewport; }
     const Transform3d& get_view_matrix() const { return m_view_matrix; }
     const Transform3d& get_projection_matrix() const { return m_projection_matrix; }

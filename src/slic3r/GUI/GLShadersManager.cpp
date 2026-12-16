@@ -62,6 +62,14 @@ std::pair<bool, std::string> GLShadersManager::init()
     valid &= append_shader("selection_outline", { prefix + "background.vs", prefix + "selection_outline.fs" });
     // Liquid Glass theme: the floating controls over the 3D view
     valid &= append_shader("liquid_glass", { prefix + "liquid_glass.vs", prefix + "liquid_glass.fs" });
+    // Studio lighting: soft shadows and a faint reflection of the parts on the bed (optional: the
+    // 3D view works without them, so a driver that cannot compile them does not stop the app)
+    if (!append_shader("studio_volume", { prefix + "studio_volume.vs", prefix + "studio_volume.fs" }) ||
+        !append_shader("studio_bed", { prefix + "studio_bed.vs", prefix + "studio_bed.fs" }))
+        error.clear();
+    // the glowing scan over the parts while the firearm check runs (optional as well)
+    if (!append_shader("firearm_scan", { prefix + "firearm_scan.vs", prefix + "firearm_scan.fs" }))
+        error.clear();
 #if SLIC3R_OPENGL_ES
     // used to render dashed lines
     valid &= append_shader("dashed_lines", { prefix + "dashed_lines.vs", prefix + "dashed_lines.fs" });

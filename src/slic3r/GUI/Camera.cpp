@@ -89,6 +89,18 @@ void Camera::set_zoom(double zoom)
     m_zoom = std::min(zoom, max_zoom());
 }
 
+void Camera::set_pose(const Pose& pose)
+{
+    m_view_rotation = pose.rotation.normalized();
+    m_target = pose.target;
+    m_distance = pose.distance;
+    m_zoom = pose.zoom;
+    // the camera sits on its own +Z axis (row 2 of the rotation), m_distance from the target
+    const Vec3d position = m_target + m_distance * (m_view_rotation.conjugate() * Vec3d::UnitZ());
+    m_view_matrix.fromPositionOrientationScale(m_view_rotation * (-position), m_view_rotation, Vec3d::Ones());
+    update_zenit();
+}
+
 void Camera::select_view(const std::string& direction)
 {
     if (direction == "iso")

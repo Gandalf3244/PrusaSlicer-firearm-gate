@@ -69,6 +69,7 @@
 #include "libslic3r/Format/OBJ.hpp"
 #include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/FirearmGate.hpp"
 #include "libslic3r/Feature/FullSpectrum/VirtualExtruder.hpp"
 #include "libslic3r/SLA/SupportPoint.hpp"
 #include "libslic3r/SLA/ReprojectPointsOnMesh.hpp"
@@ -2594,6 +2595,13 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
                 canvas->set_as_dirty();
                 canvas->request_extra_frame();
             }
+        }
+        else if (firearm_gate_only_checking(err)) {
+            // Parts still being checked for firearm features: no error, the 3D view shows them
+            // being scanned and "Slice now" says so.
+            notification_manager->close_notification_of_type(NotificationType::ValidateError);
+            return_state |= UPDATE_BACKGROUND_PROCESS_INVALID;
+            view3D->get_canvas3d()->request_extra_frame();
         }
         else {
             // The print is not valid.

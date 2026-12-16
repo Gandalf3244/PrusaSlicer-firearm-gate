@@ -11,6 +11,7 @@
 
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace Slic3r {
@@ -52,6 +53,16 @@ void firearm_gate_shutdown();
 // on a slow machine - is over before the first object is checked. Optional:
 // firearm_gate_validate() starts it on demand.
 void firearm_gate_prestart();
+
+// GUI: what the last firearm_gate_validate() calls found for each object, by ModelObject id, so
+// the 3D view can show the parts being scanned, passed or refused. An object keeps its last state
+// until a later validation sees it again.
+enum class FirearmCheckState : unsigned char { Passed, Checking, Failed, Blocked };
+std::unordered_map<size_t, FirearmCheckState> firearm_gate_object_states();
+
+// True when a message of firearm_gate_validate() says no more than that objects are still being
+// checked (nothing refused, no check failed).
+bool firearm_gate_only_checking(const std::string &message);
 
 } // namespace Slic3r
 

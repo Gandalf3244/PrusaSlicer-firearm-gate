@@ -57,6 +57,12 @@ enum { DPI_DEFAULT = 96 };
 
 int get_dpi_for_window(const wxWindow *window);
 wxFont get_default_font_for_dpi(const wxWindow* window, int dpi);
+
+// Theme font: Inter (resources/fonts) is registered with the OS at start-up, before any window is
+// made; themed_font() gives a font of the same size in Inter, or the font itself when Inter is missing.
+void   register_theme_fonts();
+bool   theme_font_available();
+wxFont themed_font(const wxFont& font);
 inline wxFont get_default_font(const wxWindow* window) { return get_default_font_for_dpi(window, get_dpi_for_window(window)); }
 
 bool check_dark_mode();

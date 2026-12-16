@@ -180,7 +180,8 @@ void GlassControls::render_slice_extras(float time)
     }
 
     // label (the sidebar button's: "Slice now" / its other states)
-    const std::string label = into_u8(wxGetApp().plater()->sidebar().reslice_label());
+    const std::string label = m_canvas.firearm_scan_active() ? into_u8(_L("Scanning parts…"))
+                                                             : into_u8(wxGetApp().plater()->sidebar().reslice_label());
     ImFont* font = ImGui::GetFont();
     const float size = ImGui::GetFontSize() * 1.3f * bub.s;
     const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, label.c_str());

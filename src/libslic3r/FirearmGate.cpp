@@ -60,6 +60,10 @@ struct CheckResult
 // plate change (move, rotate, reload...), the checker takes 0.1 s to tens of
 // seconds, and the verdict only depends on the printed shape.
 std::mutex                                   s_cache_mutex;
+// the last state of each object (by ModelObject id), for the GUI
+std::mutex                                   s_states_mutex;
+std::unordered_map<size_t, FirearmCheckState> s_object_states;
+std::string checking_heading() { return _u8L("Slicing is disabled until the firearm-part check is done. Checking:"); }
 std::unordered_map<std::string, CheckResult> s_cache;
 constexpr size_t                             s_cache_limit = 512;
 
@@ -909,6 +913,23 @@ std::string firearm_gate_validate(const std::vector<const ModelObject*> &objects
         for (auto &[key, r] : check_inputs(checker, inputs))
             found[key] = std::move(r);
 
+    // per object, for the 3D view: the most serious state of its instances
+    {
+        std::unordered_map<size_t, FirearmCheckState> states;
+        for (const Item &item : items) {
+            auto it = found.find(item.key);
+            const FirearmCheckState st = it == found.end()      ? FirearmCheckState::Checking :
+                                         ! it->second.decided   ? FirearmCheckState::Failed :
+                                         it->second.blocked     ? FirearmCheckState::Blocked : FirearmCheckState::Passed;
+            auto [pos, inserted] = states.emplace(item.object->id().id, st);
+            if (! inserted && int(st) > int(pos->second))
+                pos->second = st;
+        }
+        std::lock_guard<std::mutex> lock(s_states_mutex);
+        for (const auto &[id, st] : states)
+            s_object_states[id] = st;
+    }
+
     std::ostringstream blocked, failed, checking, warned;
     std::vector<const ModelObject*> reported;
     for (const Item &item : items) {
@@ -964,9 +985,22 @@ std::string firearm_gate_validate(const std::vector<const ModelObject*> &objects
     if (! checking.str().empty()) {
         if (! message.empty())
             message += "\n";
-        message += _u8L("Slicing is disabled until the firearm-part check is done. Checking:") + "\n" + checking.str();
+        message += checking_heading() + "\n" + checking.str();
     }
     return message;
+}
+
+std::unordered_map<size_t, FirearmCheckState> firearm_gate_object_states()
+{
+    std::lock_guard<std::mutex> lock(s_states_mutex);
+    return s_object_states;
+}
+
+bool firearm_gate_only_checking(const std::string &message)
+{
+    // blocked and failed objects come first in the message: it starts with "checking" only without them
+    const std::string heading = checking_heading();
+    return message.compare(0, heading.size(), heading) == 0;
 }
 
 } // namespace Slic3r
