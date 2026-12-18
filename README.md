@@ -31,7 +31,6 @@ Also on YouTube: [PrusaSlicer firearm-part gate demonstration](https://youtu.be/
 
 
 
-<img width="1907" height="1060" alt="image" src="https://github.com/user-attachments/assets/fd426084-3fa7-45ae-a506-8ba675d99948" />
 
 ## Look
 
