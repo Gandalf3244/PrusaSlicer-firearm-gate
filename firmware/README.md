@@ -29,6 +29,12 @@ refuses it if it contains a known printed-gun part - whichever slicer made the G
 6. **Serial printing** (OctoPrint etc.) has no file to check first: moves from the serial line
    that extrude while moving X / Y are refused. Homing, jogging, temperatures and extruder-only
    moves still work.
+7. **Only G-code from the firearm-gate PrusaSlicer:** the slicer signs the G-code it exports
+   (Ed25519, see [doc/Firearm gate.md](../doc/Firearm%20gate.md)); a file without that signature
+   ("This file was not sliced by the firearm-gate PrusaSlicer"), or changed after signing ("This
+   file was changed after the firearm-gate PrusaSlicer signed it"), is refused. The firearm check
+   above still runs on every file: the signature is a second layer. It is checked on the same
+   pass (BLAKE2b of the text, one Ed25519 check at the end, under 1 KB of heap); flash +27 KB.
 
 The checker's working memory is borrowed from the heap only while it runs: the largest of four
 configurations (89, 51, 34 or 28 KB) that still leaves 20 KB of heap for the rest of the firmware -

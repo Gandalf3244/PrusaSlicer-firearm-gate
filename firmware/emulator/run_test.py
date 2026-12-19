@@ -4,10 +4,13 @@
 Boots a no-bootloader MK4 build in Mini404 (see setup.sh), opens one G-code file from a
 virtual USB drive, presses Print through the preview's questions and reads the screen:
 
-    python run_test.py --firmware build/products --gcode FILE --expect blocked|prints
+    python run_test.py --firmware build/products --gcode FILE --expect blocked|refused|prints|warns
 
 blocked = the "Print blocked / This file contains a firearm part" screen appeared and the
-print never started; prints = the printing screen appeared and nothing was blocked.
+print never started; refused = "Print blocked" for another reason (no gate
+signature, changed after signing, no memory) and the print never started; prints = the printing screen appeared and nothing was blocked; warns =
+the "Possible firearm part ... Print anyway?" question appeared, Print was pressed and the
+print started.
 Screenshots go to --out. Needs Pillow and numpy.
 
 The first run for a firmware build boots once with the .bbf on the drive so the firmware
@@ -48,6 +51,9 @@ REFS = {
                 "refs/blocked_title.png"),  # "Print blocked" (any reason)
     "printing":
     ((10, 6, 150, 32), "refs/printing_header.png"),  # "PRINTING ..."
+    "warning":
+    ((10, 38, 300, 66),
+     "refs/warning_title.png"),  # "Possible firearm part" (print anyway?)
 }
 
 
@@ -137,7 +143,13 @@ def main() -> int:
     ap.add_argument("--gcode",
                     required=True,
                     help=".gcode or .bgcode file to try to print")
-    ap.add_argument("--expect", required=True, choices=["blocked", "prints"])
+    ap.add_argument(
+        "--expect",
+        required=True,
+        choices=["blocked", "refused", "prints", "warns"],
+        help=
+        "warns: the 'Possible firearm part' question appears, Print is pressed, the print starts"
+    )
     ap.add_argument("--load-wait",
                     type=float,
                     default=None,
@@ -196,6 +208,12 @@ def main() -> int:
             "ScriptHost::WaitMs(2000)",
             "encoder-input::Push()",
         ]
+        if a.expect == "warns":
+            script += [
+                "ScriptHost::WaitMs(15000)",
+                shot("05_warning"),
+                "encoder-input::Push()",  # PRINT (the first button) on "Possible firearm part"
+            ]
         for i in range(20):
             script += [
                 "ScriptHost::WaitMs(3000)",
@@ -215,13 +233,15 @@ def main() -> int:
     if "blocked_firearm" in seen:
         result = "blocked"
     elif "blocked" in seen:
-        result = "blocked_other"  # no memory / unreadable - fail closed, but not a detection
+        result = "refused"  # no gate signature / changed after signing / no memory - not a detection
+    elif "warning" in seen and "printing" in seen:
+        result = "warns"
     elif "printing" in seen:
         result = "prints"
     else:
         result = "unknown"
     ok = result == a.expect and not ("printing" in seen
-                                     and a.expect == "blocked")
+                                     and a.expect in ("blocked", "refused"))
     print(
         json.dumps({
             "gcode": str(gcode),
