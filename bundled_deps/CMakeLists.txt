@@ -7,6 +7,8 @@ add_subdirectory(libigl)
 add_subdirectory(hints)
 add_subdirectory(libnest2d)
 
+add_subdirectory(gate_signature)
+
 add_library(semver STATIC
     semver/semver.c
     semver/semver.h

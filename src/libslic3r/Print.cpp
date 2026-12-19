@@ -30,6 +30,7 @@
 #include "Geometry/ConvexHull.hpp"
 #include "I18N.hpp"
 #include "FirearmGate.hpp"
+#include "GCodeSignature.hpp"
 #include "ShortestPath.hpp"
 #include "Thread.hpp"
 #include "GCode.hpp"
@@ -486,6 +487,25 @@ std::string Print::validate(std::vector<std::string>* warnings) const
             printed.emplace_back(object->model_object());
         if (std::string refusal = firearm_gate_validate(printed, false, warnings); ! refusal.empty())
             return refusal;
+    }
+
+    {
+        // Firearm-gate signature: the exported G-code is signed for firearm-gate printers. The firearm check only
+        // sees the objects, so moves typed into custom G-code would be signed unchecked: a lot of them is refused.
+        if (const size_t moves = custom_gcode_extrusions(m_config, &this->model()); moves > custom_gcode_extrusion_limit())
+            return _u8L("Slicing refused: the custom G-code contains too many extruding moves") + " ("
+                 + std::to_string(moves) + ", " + _u8L("at most") + " " + std::to_string(custom_gcode_extrusion_limit()) + "; "
+                 + _u8L("per-layer G-code counts 20 times") + ").\n"
+                 + _u8L("The firearm check cannot see what custom G-code prints, so G-code with this much printing in it "
+                        "is not signed. Move the printing into objects on the plate.");
+        if (warnings != nullptr) {
+            if (! gcode_signing_available())
+                warnings->emplace_back(_u8L("This PrusaSlicer build cannot sign G-code (no firearm-gate signing key): "
+                                            "printers with the firearm-gate firmware will refuse the files it exports."));
+            if (! m_config.post_process.values.empty())
+                warnings->emplace_back(_u8L("Post-processing scripts change the G-code after it is signed: "
+                                            "printers with the firearm-gate firmware will refuse it."));
+        }
     }
 
     if (extruders.empty())
@@ -1031,6 +1051,20 @@ std::string Print::export_gcode(const std::string& path_template, GCodeProcessor
     // Create GCode on heap, it has quite a lot of data.
     std::unique_ptr<GCodeGenerator> gcode(new GCodeGenerator(const_cast<const Print*>(this)));
     gcode->do_export(this, path.c_str(), result, thumbnail_cb);
+
+    // Firearm gate: sign the G-code only when the gate lets every object on the plate be printed (the
+    // verdicts validate() used, from the cache). Unsigned G-code is refused by firearm-gate printers.
+    if (! path.empty()) {
+        std::vector<const ModelObject*> printed;
+        for (const PrintObject *object : m_objects)
+            printed.emplace_back(object->model_object());
+        if (std::string refusal = firearm_gate_validate(printed); ! refusal.empty())
+            BOOST_LOG_TRIVIAL(error) << "Firearm gate: G-code not signed: " << refusal;
+        else if (custom_gcode_extrusions(m_config, &this->model()) > custom_gcode_extrusion_limit())
+            BOOST_LOG_TRIVIAL(error) << "Firearm gate: G-code not signed: too much printing in custom G-code";
+        else
+            sign_gcode_file(path);
+    }
 
     if (m_conflict_result.has_value())
         result->conflict_result = *m_conflict_result;

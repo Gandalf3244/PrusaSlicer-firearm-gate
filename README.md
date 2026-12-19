@@ -163,6 +163,12 @@ gate, not a replacement. It has been tested in emulators (the whole firmware in 
 checker in Renode), not yet on a real printer, and flashing it requires breaking off the MK4
 board's "appendix" (voids the warranty).
 
+The firmware also refuses G-code that this slicer did not sign: every file exported while the gate
+lets the plate be printed carries an Ed25519 signature as its last line, and a file without one,
+or changed after signing, does not print. The firearm check still runs on every file. The signing
+key ships inside the slicer, so this stops G-code from other slicers and edited files, not someone
+who takes the key out or patches the slicer (details in [doc/Firearm gate.md](doc/Firearm%20gate.md)).
+
 Firmware file, patch, how to build and flash, and the emulator test: [firmware/](firmware/README.md).
 
 ## Layout of the fork's additions

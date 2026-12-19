@@ -68,6 +68,9 @@ jobs:
 
       - name: Build PrusaSlicer
         shell: cmd
+        env:
+          # G-code signing key (64 hex digits), compiled into the slicer; see doc/Firearm gate.md
+          FIREARM_GATE_SIGNING_KEY: ${{ secrets.FIREARM_GATE_SIGNING_KEY }}
         run: |
           rem the "x64 Native Tools" environment: without it LIB / WindowsSdkDir are unset, so
           rem find_library(Psapi) fails and the Win10 SDK STL-fixing service is not compiled in
@@ -147,6 +150,9 @@ jobs:
           %PS% --export-gcode --output allowed.gcode testparts\allowed_box.stl > allowed.txt 2>&1
           if errorlevel 1 ( type allowed.txt & exit /b 1 )
           if not exist allowed.gcode ( echo no G-code for an allowed part & exit /b 1 )
+          rem signed for firearm-gate printers (fails when the signing secret is missing)
+          python packaging\windows\gate_signature.py verify 3ad250d3196057fbc66bfc41e491097470058499c70666eb3d608edd4f354b6e allowed.gcode
+          if errorlevel 1 ( echo the G-code of an allowed part is not signed & exit /b 1 )
           %PS% --export-gcode --output blocked.gcode testparts\blocked.stl > blocked.txt 2>&1
           if not errorlevel 1 ( echo expected refusal & type blocked.txt & exit /b 1 )
           findstr /C:"Slicing refused" blocked.txt || ( type blocked.txt & exit /b 1 )

@@ -140,6 +140,40 @@ detection" on Google Drive), not in this repository. Its JSON contract:
 one object per input file with `verdict` (`ALLOW` / `WARN` / `BLOCK` / `ERROR`),
 `level`, `evidence[]` (`level`, `what`, `body`, `blocking`), exit code 0 / 3 / 2 / 1.
 
+## G-code signature
+
+G-code exported while the gate lets every object on the plate be printed is
+signed, and the firearm-gate printer firmware refuses G-code that is unsigned or
+was changed after signing. The firmware still runs its own firearm check on
+every file; the signature is a second layer that says the file came through
+this slicer.
+
+- What is signed: the G-code text the printer reads, with spaces and tabs
+  removed and empty lines skipped (so ASCII and binary G-code, MeatPack and
+  compression all give the same result), hashed with BLAKE2b-256 and signed
+  with Ed25519. The signature is the last line (binary G-code: one extra G-code
+  block at the end, with the file's own encoding and compression):
+  `; firearm_gate_signature = v1 <key id> <signature>`.
+  Code: `bundled_deps/gate_signature/` (the firmware has an identical copy),
+  `src/libslic3r/GCodeSignature.cpp`, called at the end of
+  `Print::export_gcode()`.
+- Not signed: anything the gate refused or has not finished checking, and G-code
+  whose custom G-code fields (start, end, tool change, per-layer, per-height
+  custom G-code) hold more than 300 extruding moves (per-layer G-code counts 20
+  times): the gate cannot see what custom G-code prints, so slicing is refused.
+- Post-processing scripts run after signing: their output is refused by the
+  printer (the slicer warns).
+- Signing key: a 32-byte Ed25519 seed in hex, from
+  `-DFIREARM_GATE_SIGNING_KEY_FILE=<file>` or the `FIREARM_GATE_SIGNING_KEY`
+  environment variable at CMake time (the release workflow passes the
+  repository secret of that name). It is compiled into the slicer; never
+  commit it. A build without a key exports unsigned G-code and warns. The
+  printer trusts the public keys listed in the firmware.
+- Limits: the key ships inside the slicer, so someone who extracts it, or
+  patches the slicer to skip the gate and still sign, can produce signed
+  G-code. The signature stops G-code from other slicers and edited files, not
+  a determined attacker; the printer's own check is what remains then.
+
 ## Latency
 
 The checker takes 0.14 s (median) to a few seconds per new object; an 800k
