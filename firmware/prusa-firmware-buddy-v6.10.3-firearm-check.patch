@@ -1,12 +1,13 @@
 diff --git a/.pre-commit-config.yaml b/.pre-commit-config.yaml
-index fdca0a85..a65b0eb5 100644
+index fdca0a85..252bb7f3 100644
 --- a/.pre-commit-config.yaml
 +++ b/.pre-commit-config.yaml
-@@ -55,6 +55,7 @@ repos:
+@@ -55,6 +55,8 @@ repos:
      - id: mixed-line-ending
  exclude: |
    (?x)^(
 +    src/common/firearm_check/(gcheck\.[ch]|fp_table\.h)$|  # copies of the part-detection project's checker, kept verbatim
++    src/common/firearm_check/(gate_signature\.[ch]|monocypher(-ed25519)?\.[ch])$|  # shared with the firearm-gate PrusaSlicer / Monocypher 4.0.2, kept verbatim
      lib/CMSIS-DSP/|
      lib/Catch2/|
      lib/CrashCatcher/|
@@ -266,7 +267,7 @@ index 222e1455..5b7e9e49 100644
  
 diff --git a/src/common/firearm_check/CMakeLists.txt b/src/common/firearm_check/CMakeLists.txt
 new file mode 100644
-index 00000000..97440d70
+index 00000000..8ee1961e
 --- /dev/null
 +++ b/src/common/firearm_check/CMakeLists.txt
 @@ -0,0 +1,18 @@
@@ -276,17 +277,17 @@ index 00000000..97440d70
 +# gate_signature.c (a copy of bundled_deps/gate_signature/ of the firearm-gate PrusaSlicer) and
 +# Monocypher 4.0.2 (CC0 / BSD-2): the slicer's signature, without which a file is refused.
 +target_sources(
-+  firmware PRIVATE firearm_check.cpp gcheck.c gate_signature.c monocypher.c monocypher-ed25519.c
++  firmware PRIVATE firearm_check.cpp gate_signature.c gcheck.c monocypher-ed25519.c monocypher.c
 +  )
 +if(FIREARM_CHECK_HEAP_DIAG)
 +  target_compile_definitions(firmware PRIVATE FIREARM_CHECK_HEAP_DIAG)
 +endif()
 +# The signature is checked on the async job thread (4 KB of stack). Without LTO the crypto keeps its
-+# own, measured frames (about 1.7 KB at the deepest point, the Ed25519 check) instead of being inlined
-+# into the caller's.
++# own, measured frames (about 1.7 KB at the deepest point, the Ed25519 check) instead of being
++# inlined into the caller's.
 +set_source_files_properties(
-+  gate_signature.c monocypher.c monocypher-ed25519.c TARGET_DIRECTORY firmware PROPERTIES COMPILE_OPTIONS
-+  "-fno-lto;-Os"
++  gate_signature.c monocypher.c monocypher-ed25519.c TARGET_DIRECTORY firmware
++  PROPERTIES COMPILE_OPTIONS "-fno-lto;-Os"
 +  )
 diff --git a/src/common/firearm_check/Monocypher-LICENCE.md b/src/common/firearm_check/Monocypher-LICENCE.md
 new file mode 100644
@@ -469,10 +470,10 @@ index 00000000..9d69ad72
 +their respective authors.  See the `AUTHORS.md` files in each directory.
 diff --git a/src/common/firearm_check/firearm_check.cpp b/src/common/firearm_check/firearm_check.cpp
 new file mode 100644
-index 00000000..7e30141f
+index 00000000..a402cc16
 --- /dev/null
 +++ b/src/common/firearm_check/firearm_check.cpp
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,312 @@
 +/// @file
 +#include "firearm_check.hpp"
 +
@@ -760,7 +761,10 @@ index 00000000..7e30141f
 +    const gs_check_result signature = signed_status == GS_SIGNED
 +        ? gs_check(sig.get(), digest, gate_signature_keys, sizeof gate_signature_keys / sizeof gate_signature_keys[0])
 +        : GS_BAD_SIGNATURE;
-+    log_info(FirearmCheck, "signature: %s", signed_status == GS_UNSIGNED ? "none" : signed_status == GS_AFTER_SIGNATURE ? "G-code after it" : signature == GS_VALID ? "valid" : signature == GS_UNKNOWN_KEY ? "unknown key" : "bad");
++    log_info(FirearmCheck, "signature: %s", signed_status == GS_UNSIGNED ? "none" : signed_status == GS_AFTER_SIGNATURE ? "G-code after it"
++            : signature == GS_VALID                                                                                     ? "valid"
++            : signature == GS_UNKNOWN_KEY                                                                               ? "unknown key"
++                                                                                                                        : "bad");
 +    sig.reset();
 +
 +    if (block) {
@@ -7548,7 +7552,7 @@ index 00000000..c7af0cc5
 +
 diff --git a/src/common/firearm_check/gate_signature_keys.h b/src/common/firearm_check/gate_signature_keys.h
 new file mode 100644
-index 00000000..ecf54dc0
+index 00000000..ee6a854c
 --- /dev/null
 +++ b/src/common/firearm_check/gate_signature_keys.h
 @@ -0,0 +1,13 @@
@@ -7563,7 +7567,7 @@ index 00000000..ecf54dc0
 +static const uint8_t gate_signature_keys[][32] = {
 +    // 3ad250d3, made 2026-12-19 (gate-v2.9.6 releases)
 +    { 0x3a, 0xd2, 0x50, 0xd3, 0x19, 0x60, 0x57, 0xfb, 0xc6, 0x6b, 0xfc, 0x41, 0xe4, 0x91, 0x09, 0x74,
-+      0x70, 0x05, 0x84, 0x99, 0xc7, 0x06, 0x66, 0xeb, 0x3d, 0x60, 0x8e, 0xdd, 0x4f, 0x35, 0x4b, 0x6e },
++        0x70, 0x05, 0x84, 0x99, 0xc7, 0x06, 0x66, 0xeb, 0x3d, 0x60, 0x8e, 0xdd, 0x4f, 0x35, 0x4b, 0x6e },
 +};
 diff --git a/src/common/firearm_check/gcheck.c b/src/common/firearm_check/gcheck.c
 new file mode 100644
@@ -14080,7 +14084,7 @@ index 5c27a879..8e3dcbef 100644
          return ErrCode::CONNECT_BUDDY_MCU_MAX_TEMP;
  #if HAS_ILI9488_DISPLAY() && HAS_HUMAN_INTERACTIONS()
 diff --git a/tests/unit/common/gcode/reader/CMakeLists.txt b/tests/unit/common/gcode/reader/CMakeLists.txt
-index 792f5eb0..eac24e9f 100644
+index 792f5eb0..d92b52d4 100644
 --- a/tests/unit/common/gcode/reader/CMakeLists.txt
 +++ b/tests/unit/common/gcode/reader/CMakeLists.txt
 @@ -53,6 +53,15 @@ target_link_libraries(
@@ -14090,9 +14094,9 @@ index 792f5eb0..eac24e9f 100644
 +
 +add_executable(
 +  firearm_signature_test
-+  firearm_signature.cpp ${CMAKE_SOURCE_DIR}/src/common/firearm_check/gate_signature.c
-+  ${CMAKE_SOURCE_DIR}/src/common/firearm_check/monocypher.c
++  ${CMAKE_SOURCE_DIR}/src/common/firearm_check/gate_signature.c
 +  ${CMAKE_SOURCE_DIR}/src/common/firearm_check/monocypher-ed25519.c
++  ${CMAKE_SOURCE_DIR}/src/common/firearm_check/monocypher.c firearm_signature.cpp
 +  )
 +target_link_libraries(firearm_signature_test gcode_reader_test_base)
 +add_catch_test(firearm_signature_test)
